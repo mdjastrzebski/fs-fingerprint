@@ -143,17 +143,23 @@ function isPathInside(path: string, ignore: string): boolean {
 function getGlobOptions(basePath: string, files: readonly string[], ignores?: readonly string[]) {
   return {
     cwd: basePath,
-    ignore: [...getGitMetadataIgnores(files), ...(ignores ?? [])],
+    ignore: [...getAlwaysIgnores(files), ...(ignores ?? [])],
     dot: true,
     expandDirectories: true,
   };
 }
 
 /**
- * Ignore patterns for `.git` entries (directory, or file in worktrees and submodules) at any depth.
- * `**` does not match `../` segments, so each `../` prefix used in `files` gets its own pattern.
+ * Entries excluded at any depth: `.git` (directory, or file in worktrees and submodules)
+ * and OS metadata files that differ between machines.
  */
-function getGitMetadataIgnores(files: readonly string[]): string[] {
+const ALWAYS_IGNORED_NAMES = [".git", ".DS_Store", "Thumbs.db"];
+
+/**
+ * Ignore patterns for {@link ALWAYS_IGNORED_NAMES} at any depth.
+ * `**` does not match `../` segments, so each `../` prefix used in `files` gets its own patterns.
+ */
+function getAlwaysIgnores(files: readonly string[]): string[] {
   const prefixes = new Set([""]);
   for (const pattern of files) {
     const prefix = /^(?:\.\.\/)+/.exec(pattern)?.[0];
@@ -162,7 +168,9 @@ function getGitMetadataIgnores(files: readonly string[]): string[] {
     }
   }
 
-  return [...prefixes].map((prefix) => `${prefix}**/.git`);
+  return [...prefixes].flatMap((prefix) =>
+    ALWAYS_IGNORED_NAMES.map((name) => `${prefix}**/${name}`),
+  );
 }
 
 /** Strips a leading `./` prefix from a file path. */

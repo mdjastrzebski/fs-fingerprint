@@ -189,6 +189,27 @@ describe("getFilesToHash dotfiles", () => {
     const resultSync = getInputFilesSync(projectPath, { files: ["../other", "**"] });
     expect(resultSync).toEqual(result);
   });
+
+  test("excludes OS metadata files at any depth", async () => {
+    writePaths([...PATHS_TXT, ".DS_Store", "dir/.DS_Store", "Thumbs.db", "dir/subdir/Thumbs.db"]);
+
+    const result = await getInputFiles(basePath, {});
+    expect(result).toEqual(PATHS_TXT);
+
+    const resultSync = getInputFilesSync(basePath, {});
+    expect(resultSync).toEqual(result);
+  });
+
+  test("excludes OS metadata files when files are outside basePath", async () => {
+    writePaths(["project/file.txt", "other/file.txt", "other/.DS_Store", "other/dir/Thumbs.db"]);
+    const projectPath = `${basePath}/project`;
+
+    const result = await getInputFiles(projectPath, { files: ["../other", "**"] });
+    expect(result).toEqual(["../other/file.txt", "file.txt"]);
+
+    const resultSync = getInputFilesSync(projectPath, { files: ["../other", "**"] });
+    expect(resultSync).toEqual(result);
+  });
 });
 
 describe("mergeHashes", () => {

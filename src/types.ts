@@ -12,7 +12,7 @@ export interface FingerprintOptions {
    * Glob patterns indicating files (and directories) to include (default: '**' - all).
    *
    * Dotfiles and dot-directories (e.g. `.env`, `.github/`) are matched like any other path.
-   * `.git` entries are always excluded.
+   * `.git`, `.DS_Store` and `Thumbs.db` entries are always excluded.
    */
   files?: readonly string[];
 
