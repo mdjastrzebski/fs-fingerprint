@@ -71,8 +71,7 @@ export async function getInputFiles(
 ): Promise<string[]> {
   const paths = await glob(files, getGlobOptions(basePath, files, ignores));
 
-  paths.sort();
-  return paths;
+  return withoutAlwaysIgnored(paths).sort();
 }
 
 /** Synchronous version of {@link getInputFiles}. */
@@ -82,8 +81,7 @@ export function getInputFilesSync(
 ): string[] {
   const paths = globSync(files, getGlobOptions(basePath, files, ignores));
 
-  paths.sort();
-  return paths;
+  return withoutAlwaysIgnored(paths).sort();
 }
 
 /** Merges path lists from several globs into one sorted, de-duplicated list. */
@@ -119,7 +117,7 @@ export function partitionGitIgnores(
 ): PartitionedGitIgnores {
   const literals = (files ?? [])
     .filter((pattern) => !isDynamicPattern(pattern))
-    .map((pattern) => ({ pattern, path: normalizeLiteralPath(basePath, pattern) }));
+    .map((pattern) => ({ pattern, path: toRelativePath(basePath, pattern) }));
 
   // Only directories with nested git ignores need the (slower) check of the directory itself
   const dirsWithIgnores = literals
@@ -147,11 +145,11 @@ export function partitionGitIgnores(
 }
 
 /**
- * Returns a literal path relative to `basePath`, whether it is written as relative, absolute
- * or through `../`. Uses POSIX path functions, like `tinyglobby`, because on Windows
+ * Returns a path or glob pattern relative to `basePath`, whether it is written as relative,
+ * absolute or through `../`. Uses POSIX path functions, like `tinyglobby`, because on Windows
  * backslashes in patterns are escapes rather than separators.
  */
-function normalizeLiteralPath(basePath: string, path: string): string {
+function toRelativePath(basePath: string, path: string): string {
   const base = escapePath(nodePath.resolve(basePath).split(nodePath.sep).join("/"));
   const absolutePath = nodePath.isAbsolute(unescapePath(path))
     ? path
@@ -172,7 +170,7 @@ function isNestedIgnore(ignore: string, dir: string): boolean {
 function getGlobOptions(basePath: string, files: readonly string[], ignores?: readonly string[]) {
   return {
     cwd: basePath,
-    ignore: [...getAlwaysIgnores(files), ...(ignores ?? [])],
+    ignore: [...getAlwaysIgnores(basePath, files), ...(ignores ?? [])],
     dot: true,
     expandDirectories: true,
   };
@@ -185,20 +183,29 @@ function getGlobOptions(basePath: string, files: readonly string[], ignores?: re
 const ALWAYS_IGNORED_NAMES = [".git", ".DS_Store", "Thumbs.db"];
 
 /**
- * Ignore patterns for {@link ALWAYS_IGNORED_NAMES} at any depth.
- * `**` does not match `../` segments, so each `../` prefix used in `files` gets its own patterns.
+ * Ignore patterns for {@link ALWAYS_IGNORED_NAMES} at any depth, so they are not crawled.
+ * `**` does not match `../` segments, so each `../` prefix reached by `files` gets its own patterns.
  */
-function getAlwaysIgnores(files: readonly string[]): string[] {
-  const prefixes = new Set([""]);
-  for (const pattern of files) {
-    const prefix = /^(?:\.\.\/)+/.exec(pattern)?.[0];
-    if (prefix) {
-      prefixes.add(prefix);
-    }
-  }
+function getAlwaysIgnores(basePath: string, files: readonly string[]): string[] {
+  const prefixes = new Set(["", ...files.map((pattern) => getParentPrefix(basePath, pattern))]);
 
   return [...prefixes].flatMap((prefix) =>
     ALWAYS_IGNORED_NAMES.map((name) => `${prefix}**/${name}`),
+  );
+}
+
+/** Returns the `../` segments that lead from `basePath` to `pattern`, such as `../../`. */
+function getParentPrefix(basePath: string, pattern: string): string {
+  return /^(?:\.\.\/)*/.exec(`${toRelativePath(basePath, pattern)}/`)?.[0] ?? "";
+}
+
+/**
+ * Removes paths with any of {@link ALWAYS_IGNORED_NAMES}. {@link getAlwaysIgnores} misses
+ * patterns that spell `..` in other ways, such as `@(..)` or `[.][.]`.
+ */
+function withoutAlwaysIgnored(paths: readonly string[]): string[] {
+  return paths.filter(
+    (path) => !path.split("/").some((segment) => ALWAYS_IGNORED_NAMES.includes(segment)),
   );
 }
 

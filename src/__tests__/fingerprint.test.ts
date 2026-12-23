@@ -577,6 +577,51 @@ describe("calculateFingerprint", () => {
     expect(fingerprintSync).toEqual(fingerprint);
   });
 
+  test('excludes always ignored entries in any path form outside of "basePath"', async () => {
+    writePaths([
+      "file.txt",
+      ".DS_Store",
+      "other/Thumbs.db",
+      "other/.git",
+      "other/file.txt",
+      "apps/pkg/file.txt",
+    ]);
+    execSync("git init", { cwd: basePath });
+
+    const packagePath = path.join(basePath, "apps/pkg");
+    // Glob patterns use forward slashes, also on Windows
+    const root = basePath.split(path.sep).join("/");
+    // Files inside "basePath" need their own entry, as `../` patterns do not match them
+    const expectedPaths = ["../../file.txt", "../../other/file.txt", "file.txt"];
+    const cases = [
+      ["../..", "."],
+      ["../../", "."],
+      ["./../../", "."],
+      ["./../../**", "."],
+      [root, "."],
+      [`${root}/**`, "."],
+      ["../../apps/..", "."],
+      // The `..` segments cannot be read from this pattern
+      ["../../file.txt", "@(..)/@(..)/**", "."],
+    ];
+
+    for (const files of cases) {
+      const fingerprint = await calculateFingerprint(packagePath, { files });
+      expect(fingerprint.files.map((file) => file.path)).toEqual(expectedPaths);
+
+      const fingerprintSync = calculateFingerprintSync(packagePath, { files });
+      expect(fingerprintSync).toEqual(fingerprint);
+    }
+
+    const parentFingerprint = await calculateFingerprint(path.join(basePath, "other"), {
+      files: [".."],
+    });
+    expect(parentFingerprint.files.map((file) => file.path)).toEqual([
+      "../apps/pkg/file.txt",
+      "../file.txt",
+    ]);
+  });
+
   test("follows symlinks", async () => {
     writePaths(["file1.txt", "dir-1/"]);
     fs.symlinkSync(
