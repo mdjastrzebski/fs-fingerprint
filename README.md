@@ -8,7 +8,7 @@ Given a directory, `fs-fingerprint` hashes the files inside it and produces a si
 
 This is useful for cache invalidation -- when you need to know whether source files (or configuration) have changed since the last build, deploy, or test run.
 
-Speed matters because fingerprinting often runs on every build or CI job. The library is benchmarked on every change (`bun run bench`), has a single runtime dependency (`tinyglobby`), and weighs around 30 KB unpacked.
+Speed matters because fingerprinting often runs on every build or CI job. The library is benchmarked on every change (`node --run bench`), has a single runtime dependency (`tinyglobby`), and weighs around 30 KB unpacked.
 
 ## Install
 

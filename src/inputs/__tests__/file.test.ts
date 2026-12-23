@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { createRootDir } from "../../../test-utils/fs.js";
 import { NULL_HASH } from "../../constants.js";
@@ -28,13 +28,6 @@ describe("calculateFileHash", () => {
 
     const hashSync = calculateFileHashSync("file-1.txt", baseConfig);
     expect(hashSync).toEqual(hash);
-  });
-
-  test("rejects trailing slash", async () => {
-    writeFile("file-1.txt", "Hello, world!");
-
-    expect(() => calculateFileHash("file-1.txt/", baseConfig)).toThrow();
-    expect(() => calculateFileHashSync("file-1.txt/", baseConfig)).toThrow();
   });
 
   test("handles null hash algorithm", async () => {

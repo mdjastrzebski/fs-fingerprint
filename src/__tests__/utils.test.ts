@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { createRootDir } from "../../test-utils/fs.js";
 import type { ContentHash, FileHash } from "../types.js";

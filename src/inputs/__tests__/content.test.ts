@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { NULL_HASH } from "../../constants.js";
 import type { Config } from "../../types.js";
@@ -38,12 +38,10 @@ describe("calculateContentHash", () => {
     const hash = calculateContentHash(content, baseConfig);
     expect(hash).toMatchInlineSnapshot(`
       {
-        "content": 
-      "{
+        "content": "{
         "baz": 123,
         "foo": "bar"
-      }"
-      ,
+      }",
         "hash": "7391dce2d9080f78b92f62bb43b308a2f073b0e5",
         "key": "json-1",
       }
@@ -60,25 +58,23 @@ describe("calculateContentHash", () => {
 
     const hash = calculateContentHash(content, baseConfig);
     expect(hash).toMatchInlineSnapshot(`
-    {
-      "content": 
-    "[
-      1,
       {
-        "baz": 123,
-        "foo": "bar"
-      },
-      "baz",
-      [
-        "nested",
-        "array"
-      ]
-    ]"
-    ,
-      "hash": "f5dd8ef32bc7fe370c276e4347bab946aa56afd0",
-      "key": "json-1",
-    }
-  `);
+        "content": "[
+        1,
+        {
+          "baz": 123,
+          "foo": "bar"
+        },
+        "baz",
+        [
+          "nested",
+          "array"
+        ]
+      ]",
+        "hash": "f5dd8ef32bc7fe370c276e4347bab946aa56afd0",
+        "key": "json-1",
+      }
+    `);
   });
 
   test("generates the same hash for equal object with different key order", () => {
@@ -117,13 +113,11 @@ describe("calculateContentHash", () => {
     const hash = calculateContentHash(content, baseConfig);
     expect(hash).toMatchInlineSnapshot(`
       {
-        "content": 
-      "{
+        "content": "{
         "TEST_ENV_1": "value1",
         "TEST_ENV_2": "value2",
         "TEST_ENV_3": ""
-      }"
-      ,
+      }",
         "hash": "3a671da9c07c4ec27fe5a01f7dbef7b6e01dca54",
         "key": "env-1",
       }

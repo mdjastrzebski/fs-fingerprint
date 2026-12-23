@@ -1,10 +1,12 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as nodePath from "node:path";
+import { afterAll } from "vitest";
 
 export function createRootDir(testName: string) {
-  const basePath = nodePath.join(os.tmpdir(), testName);
-  fs.mkdirSync(basePath, { recursive: true });
+  // Unique per run, so that parallel test runs do not delete each other's files
+  const basePath = fs.mkdtempSync(nodePath.join(os.tmpdir(), `${testName}-`));
+  afterAll(() => fs.rmSync(basePath, { recursive: true, force: true }));
 
   return {
     basePath,

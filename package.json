@@ -29,26 +29,26 @@
     "dist"
   ],
   "scripts": {
-    "build": "bun run clean && tsdown",
+    "build": "node --run clean && tsdown",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
-    "test": "bun test",
+    "test": "vitest run",
     "format:check": "oxfmt --check .",
     "format": "oxfmt .",
-    "validate": "bun run typecheck && bun run lint && bun test --no-watch && bun run format:check",
-    "validate:fix": "bun run format && bun run lint --fix && bun run typecheck && bun test --no-watch",
-    "clean": "rm -rf ./dist",
+    "validate": "node --run typecheck && node --run lint && node --run test && node --run format:check",
+    "validate:fix": "node --run format && node --run lint -- --fix && node --run typecheck && node --run test",
+    "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
     "bench": "tsx benchmarks/benchmark.ts",
     "release": "release-it",
-    "size": "bun run build && pkg-size"
+    "size": "node --run build && pkg-size"
   },
   "dependencies": {
     "tinyglobby": "^0.2.15"
   },
   "devDependencies": {
     "@release-it/conventional-changelog": "^12.0.2",
-    "@types/bun": "^1.5.0",
     "@types/node": "^24.19.5",
+    "@vitest/coverage-v8": "^5.1.2",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
     "pkg-size": "^2.4.0",
@@ -57,7 +57,8 @@
     "ts-markdown-builder": "^0.7.0",
     "tsdown": "^0.23.11",
     "tsx": "^4.23.16",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22.12.0"

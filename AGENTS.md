@@ -5,22 +5,22 @@ This file provides guidance to AI Agents when working with code in this reposito
 ## Commands
 
 ```bash
-bun test                    # Run tests (watch mode)
-bun test --no-watch         # Run tests once
-bun test --coverage         # Run tests with coverage
-bun test src/__tests__/fingerprint.test.ts  # Run a single test file
-bun run build               # Build (clean + tsdown)
-bun run typecheck            # TypeScript type checking
-bun run lint                 # oxlint
-bun run format:check         # Check formatting and import order (oxfmt)
-bun run format               # Auto-format and sort imports (oxfmt)
-bun run validate             # Full validation (typecheck + lint + test + format)
-bun run bench                # Run benchmarks
+node --run test                                                # Run tests once on Node.js (Vitest)
+bun test                                                       # Run tests once on Bun (Bun's test runner)
+node --run test -- --coverage                                  # Run tests with coverage
+node --run test -- src/__tests__/fingerprint.test.ts           # Run a single test file
+node --run build                                               # Build (clean + tsdown)
+node --run typecheck                                           # TypeScript type checking
+node --run lint                                                # oxlint
+node --run format:check                                        # Check formatting and import order (oxfmt)
+node --run format                                              # Auto-format and sort imports (oxfmt)
+node --run validate                                            # Full validation (typecheck + lint + test + format)
+node --run bench                                               # Run benchmarks
 ```
 
 ## Architecture
 
-**fs-fingerprint** is an ESM-only TypeScript library that generates deterministic fingerprint hashes from filesystem state and arbitrary content inputs. It uses Bun as its runtime/test runner and tsdown for bundling.
+**fs-fingerprint** is an ESM-only TypeScript library that generates deterministic fingerprint hashes from filesystem state and arbitrary content inputs. Node.js is the main runtime. Bun is the package manager, and a secondary runtime that is tested for compatibility. tsdown does the bundling.
 
 ### Core Flow
 
@@ -53,7 +53,7 @@ bun run bench                # Run benchmarks
 
 ## Testing
 
-Tests use Bun's built-in test runner. Test files live in `__tests__/` directories colocated with source. The test root is `src/` (configured in `bunfig.toml`). Tests create temporary directories for filesystem assertions — see `test-utils/fs.ts` for helpers.
+CI runs the same test files with Vitest on Node.js (the minimum supported version and 24) and with `bun test` on Bun. Tests import from `vitest`, which `bun test` also accepts, so use only features that both runners support. Test files live in `__tests__/` directories colocated with source. Vitest is configured in `vitest.config.ts`, and `bun test` in `bunfig.toml`. Tests create temporary directories for filesystem assertions — see `test-utils/fs.ts` for helpers.
 
 ## Linting
 

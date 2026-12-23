@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import * as path from "node:path";
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { createRootDir } from "../../test-utils/fs.js";
 import { getGitIgnoredPaths, rebasePath } from "../git.js";
@@ -52,21 +52,21 @@ describe("getGitIgnoredPaths", () => {
     writeFile(".gitignore", "*.md\ndir/subdir/");
 
     expect(() => getGitIgnoredPaths(basePath)).toThrowErrorMatchingInlineSnapshot(`
-      "Failed to get git ignored files.
+      [Error: Failed to get git ignored files.
 
       Command failed: git ls-files -z --others --ignored --exclude-standard --directory
       fatal: not a git repository (or any of the parent directories): .git
-      "
+      ]
     `);
 
     expect(() => getGitIgnoredPaths(basePath, { entireRepo: true }))
       .toThrowErrorMatchingInlineSnapshot(`
-      "Failed to get git root path.
+        [Error: Failed to get git root path.
 
-      Command failed: git rev-parse --show-cdup
-      fatal: not a git repository (or any of the parent directories): .git
-      "
-    `);
+        Command failed: git rev-parse --show-cdup
+        fatal: not a git repository (or any of the parent directories): .git
+        ]
+      `);
   });
 
   test("supports higher-level gitignore", () => {

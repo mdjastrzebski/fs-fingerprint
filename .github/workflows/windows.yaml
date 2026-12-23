@@ -19,18 +19,28 @@ jobs:
       - name: Setup bun
         uses: oven-sh/setup-bun@v2
 
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Build
-        run: bun run build
+        run: node --run build
 
       - name: Clean and rebuild
         shell: bash
         run: |
-          bun run clean
+          node --run clean
           test ! -e dist
-          bun run build
+          node --run build
 
-      - name: Test
+      - name: Test on Node
+        run: node --run test
+
+      - name: Test on Bun
+        # Also run when the tests fail on Node
+        if: ${{ !cancelled() }}
         run: bun test
