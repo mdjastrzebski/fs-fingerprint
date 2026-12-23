@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -55,7 +55,7 @@ describe("getGitIgnoredPaths", () => {
     expect(() => getGitIgnoredPaths(basePath)).toThrowErrorMatchingInlineSnapshot(`
       [Error: Failed to get git ignored files.
 
-      Command failed: git ls-files -z --others --ignored --exclude-standard --directory
+      Command failed: git ls-files -z --others --ignored --exclude-per-directory=.gitignore --directory
       fatal: not a git repository (or any of the parent directories): .git
       ]
     `);
@@ -123,6 +123,23 @@ describe("getGitIgnoredPaths", () => {
     expect(ignoredFiles).toContain("../native/file1.md");
     expect(ignoredFiles).toContain("../native/dir/file2.md");
     expect(ignoredFiles).toContain("../native/dir/subdir/file3.md");
+  });
+});
+
+describe("personal git excludes", () => {
+  test("are not applied, so that results match across machines", () => {
+    writePaths(["a.txt", "a.log", "pkg/b.tmp", "pkg/b.log", "tmp-dir/c.txt", "out/d.txt"]);
+    writeFile(".gitignore", "*.log\nout/*");
+    execSync("git init", { cwd: basePath });
+    writeFile(".git/info/exclude", "*.tmp\ntmp-dir/\n");
+    writeFile("global/.gitignore", "a.txt\npkg/\n");
+    execFileSync("git", ["config", "core.excludesFile", path.join(basePath, "global/.gitignore")], {
+      cwd: basePath,
+    });
+
+    expect(getGitIgnoredPaths(basePath)).toEqual(["a.log", "out/", "out/d.txt", "pkg/b.log"]);
+    expect(getGitIgnoredPaths(path.join(basePath, "pkg"))).toEqual(["b.log"]);
+    expect(filterGitIgnoredDirs(basePath, ["tmp-dir", "pkg", "out"])).toEqual(["out"]);
   });
 });
 

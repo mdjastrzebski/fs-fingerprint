@@ -19,6 +19,8 @@ Generates a fingerprint hash from the filesystem state under `basePath`.
 
 Git-ignored paths are excluded by default. A literal (non-glob) path in `files`, such as `node_modules/some-pkg/` or `.env.local`, is included even when git ignores it. If it is a git-ignored directory, all of its content is included, also for `dir/*` ignore patterns and for directories with tracked files. If it is a regular directory, git-ignored paths inside it are still excluded. Your `ignores` and negated `files` patterns (such as `!dist/**`) always apply. Glob patterns never pull in git-ignored paths. Set `gitIgnore: false` to include all of them.
 
+Only the `.gitignore` files of the repository count. Personal excludes (a global gitignore set with `core.excludesFile`, and `.git/info/exclude`) are not applied, so that the same files give the same hash on every machine.
+
 Paths with glob characters, such as `app/(tabs)/.env` or `app/[id]/`, are read as glob patterns. To list them as literal paths, escape these characters: `app/\\(tabs\\)/.env` in a string literal.
 
 If git ignores `basePath` itself (for example, a build output directory such as `dist/`), all of its content is included, the same as for a git-ignored directory listed in `files`. Git-ignored paths outside of `basePath`, reached through `../`, are still excluded.
@@ -110,7 +112,7 @@ The `secret` option (available on all three helpers) omits the clear-text conten
 function getGitIgnoredPaths(basePath: string, options?: { entireRepo?: boolean }): string[];
 ```
 
-Returns paths ignored by Git (from `.gitignore` and other Git ignore rules) by running `git ls-files`. Git must be installed and available in PATH.
+Returns paths ignored by the `.gitignore` files of the repository, by running `git ls-files`. Git must be installed and available in PATH. Personal excludes (`core.excludesFile` and `.git/info/exclude`) are not applied.
 
 This function throws if the directory is not inside a git repository.
 

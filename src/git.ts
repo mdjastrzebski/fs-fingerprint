@@ -8,7 +8,8 @@ export interface GetGitIgnoredPathsOptions {
 }
 
 /**
- * Returns sorted glob patterns for files ignored by git.
+ * Returns sorted glob patterns for files ignored by the `.gitignore` files of the repository.
+ * Personal excludes (`core.excludesFile`, `.git/info/exclude`) are not applied.
  * Uses `git ls-files` to discover ignored paths.
  *
  * @param basePath - Directory to resolve paths against
@@ -23,7 +24,15 @@ export function getGitIgnoredPaths(
 
   try {
     const output = runGit(
-      ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
+      [
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        // Not `--exclude-standard`, which adds personal excludes that differ between machines
+        "--exclude-per-directory=.gitignore",
+        "--directory",
+      ],
       cwd,
     );
 
@@ -107,7 +116,12 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
       const dir = dirsByGitPath.get(gitPath);
       // `--verbose` also reports negated patterns. A `.gitignore` inside the directory can
       // match its empty child name, but git does not apply it to the directory itself.
-      if (dir !== undefined && !pattern.startsWith("!") && !source.startsWith(gitPath)) {
+      if (
+        dir !== undefined &&
+        !pattern.startsWith("!") &&
+        isRepoGitignore(source) &&
+        !source.startsWith(gitPath)
+      ) {
         ignoredDirs.push(dir);
       }
     }
@@ -124,6 +138,11 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
       cause: error,
     });
   }
+}
+
+/** Whether a rule source is a `.gitignore` in the repository, and not a personal exclude file. */
+function isRepoGitignore(source: string): boolean {
+  return !nodePath.isAbsolute(source) && nodePath.posix.basename(source) === ".gitignore";
 }
 
 /**
