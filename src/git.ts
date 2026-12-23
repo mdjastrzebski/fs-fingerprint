@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import * as nodePath from "node:path";
 import { escapePath } from "tinyglobby";
 
@@ -115,22 +124,11 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
       }
     }
 
-    // `--no-index` applies the ignore rules even if the directory contains tracked files
-    const output = runGit(
-      ["check-ignore", "--no-index", "--verbose", "--stdin", "-z"],
-      rootPath,
-      [...dirsByGitPath.keys(), ...parentsBySubdir.keys()].join("\0"),
-    ).split("\0");
+    const matches = checkIgnore(rootPath, [...dirsByGitPath.keys(), ...parentsBySubdir.keys()]);
 
-    // Each match is the source file, line number, pattern, and path of the rule
     const ignoredGitPaths = new Set<string>();
     const allowlistGitPaths = new Set<string>();
-    for (let i = 0; i + 3 < output.length; i += 4) {
-      const [source = "", , pattern = "", gitPath = ""] = output.slice(i, i + 4);
-      if (!isRepoGitignore(source)) {
-        continue;
-      }
-
+    for (const { source, pattern, gitPath } of matches) {
       // `--verbose` also reports negated patterns
       const isNegated = pattern.startsWith("!");
       const parentGitPath = parentsBySubdir.get(gitPath);
@@ -167,9 +165,70 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
   }
 }
 
-/** Whether a rule source is a `.gitignore` in the repository, and not a personal exclude file. */
-function isRepoGitignore(source: string): boolean {
-  return !nodePath.isAbsolute(source) && nodePath.posix.basename(source) === ".gitignore";
+interface IgnoreMatch {
+  /** The `.gitignore` file that contains the rule, relative to the repository root. */
+  source: string;
+  pattern: string;
+  gitPath: string;
+}
+
+/**
+ * Returns the `.gitignore` rule that decides about each path, for paths that have one.
+ * Throws with exit code 1 if there are none.
+ */
+function checkIgnore(rootPath: string, gitPaths: readonly string[]): IgnoreMatch[] {
+  // A personal exclude that matches a directory hides the repository rules for its content,
+  // so git must not load personal excludes at all
+  const run = (gitArgs: readonly string[]) => {
+    const output = runGit(
+      [
+        ...gitArgs,
+        "-c",
+        "core.excludesFile=",
+        "check-ignore",
+        // Applies the ignore rules even if the directory contains tracked files
+        "--no-index",
+        "--verbose",
+        "--stdin",
+        "-z",
+      ],
+      rootPath,
+      gitPaths.join("\0"),
+    ).split("\0");
+
+    // Each match is the source file, line number, pattern, and path of the rule
+    const matches: IgnoreMatch[] = [];
+    for (let i = 0; i + 3 < output.length; i += 4) {
+      const [source = "", , pattern = "", gitPath = ""] = output.slice(i, i + 4);
+      matches.push({ source, pattern, gitPath });
+    }
+    return matches;
+  };
+
+  const matches = run([]);
+  if (matches.every(({ source }) => nodePath.posix.basename(source) === ".gitignore")) {
+    return matches;
+  }
+
+  // The other source is `.git/info/exclude`, which git has no option to turn off. Use an empty
+  // git directory instead, with the repository config for options such as `core.ignoreCase`.
+  const gitDir = runGit(["rev-parse", "--git-common-dir"], rootPath).replace(/\r?\n$/, "");
+  const configPath = nodePath.resolve(rootPath, gitDir, "config");
+  const emptyGitDir = mkdtempSync(nodePath.join(tmpdir(), "fs-fingerprint-"));
+  try {
+    mkdirSync(nodePath.join(emptyGitDir, "objects"));
+    mkdirSync(nodePath.join(emptyGitDir, "refs"));
+    writeFileSync(nodePath.join(emptyGitDir, "HEAD"), "ref: refs/heads/main\n");
+
+    return run([
+      `--git-dir=${emptyGitDir}`,
+      `--work-tree=${rootPath}`,
+      "-c",
+      `include.path=${configPath}`,
+    ]);
+  } finally {
+    rmSync(emptyGitDir, { recursive: true, force: true });
+  }
 }
 
 /**

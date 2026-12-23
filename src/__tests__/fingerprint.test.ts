@@ -788,6 +788,31 @@ describe("calculateFingerprint", () => {
     }
   });
 
+  test("gives the same result with personal git excludes for ignored directories", async () => {
+    writePaths([".vscode/settings.json", ".vscode/x.json", ".venv/lib/a.py", "src/file-1.txt"]);
+    writeFile(".gitignore", ".vscode/*\n!.vscode/settings.json");
+    writeFile(".venv/.gitignore", "*");
+    execSync("git init", { cwd: basePath });
+
+    const venvPath = path.join(basePath, ".venv");
+    const options: FingerprintOptions = { files: [".vscode/", ".venv/"] };
+    const expected = await calculateFingerprint(basePath, options);
+    const expectedVenv = await calculateFingerprint(venvPath);
+    expect(expected.files.map((file) => file.path)).toEqual([
+      ".venv/.gitignore",
+      ".venv/lib/a.py",
+      ".vscode/settings.json",
+      ".vscode/x.json",
+    ]);
+    expect(expectedVenv.files.map((file) => file.path)).toEqual([".gitignore", "lib/a.py"]);
+
+    writeFile(".git/info/exclude", ".vscode/\n.venv/\n");
+    expect(await calculateFingerprint(basePath, options)).toEqual(expected);
+    expect(calculateFingerprintSync(basePath, options)).toEqual(expected);
+    expect(await calculateFingerprint(venvPath)).toEqual(expectedVenv);
+    expect(calculateFingerprintSync(venvPath)).toEqual(expectedVenv);
+  });
+
   test.each(["dist/sub", "dist/sub/deep"])(
     'includes all files when "basePath" is %s inside an ignored directory',
     async (dirPath) => {

@@ -141,6 +141,36 @@ describe("personal git excludes", () => {
     expect(getGitIgnoredPaths(path.join(basePath, "pkg"))).toEqual(["b.log"]);
     expect(filterGitIgnoredDirs(basePath, ["tmp-dir", "pkg", "out"])).toEqual(["out"]);
   });
+
+  test.each(["core.excludesFile", "info/exclude"])(
+    "do not hide repository rules for the same directory (%s)",
+    (source) => {
+      writePaths([".vscode/settings.json", ".vscode/x.json", ".venv/lib/a.py", "Out/b.txt"]);
+      writePaths(["allow/a/c.txt", "allow/b/d.txt", "personal/e.txt"]);
+      writeFile(".gitignore", ".vscode/*\n!.vscode/settings.json\nout/*\nallow/*\n!allow/a/\n");
+      writeFile(".venv/.gitignore", "*");
+      execSync("git init", { cwd: basePath });
+      // Set in the repository config, which has to stay in effect
+      execSync("git config core.ignoreCase true", { cwd: basePath });
+
+      const dirs = [".vscode", ".venv", "Out", "allow", "personal"];
+      const expected = [".vscode", ".venv", "Out"];
+      expect(filterGitIgnoredDirs(basePath, dirs)).toEqual(expected);
+
+      const personalRules = ".vscode/\n.venv/\nOut/\nallow/\npersonal/\n";
+      if (source === "info/exclude") {
+        writeFile(".git/info/exclude", personalRules);
+      } else {
+        writeFile("global-ignore", personalRules);
+        execFileSync("git", ["config", source, path.join(basePath, "global-ignore")], {
+          cwd: basePath,
+        });
+      }
+      expect(filterGitIgnoredDirs(basePath, dirs)).toEqual(expected);
+      expect(filterGitIgnoredDirs(path.join(basePath, ".venv"), ["."])).toEqual(["."]);
+      expect(filterGitIgnoredDirs(basePath, ["personal"])).toEqual([]);
+    },
+  );
 });
 
 describe("getGitIgnoredPaths output size", () => {
