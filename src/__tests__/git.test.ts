@@ -276,6 +276,21 @@ describe("filterGitIgnoredDirs", () => {
     expect(filterGitIgnoredDirs(basePath, dirs)).toEqual(Object.keys(ignored));
   });
 
+  test("applies directory-only rules only if they cover files too", () => {
+    const dirs = ["star", "globstar", "nested/a", "own", "both", "own-both", "whole", "any/b"];
+    writePaths(dirs.map((dir) => `${dir}/sub/x.js`));
+    writeFile(
+      ".gitignore",
+      "star/*/\nglobstar/**/\nnested/*/*/\nboth/*\nboth/*/\nwhole/\nany/**/\nany/b/",
+    );
+    writeFile("own/.gitignore", "*/");
+    writeFile("own-both/.gitignore", "*\n*/");
+    execSync("git init", { cwd: basePath });
+
+    const ignored = ["both", "own-both", "whole", "any/b"];
+    expect(filterGitIgnoredDirs(basePath, dirs)).toEqual(ignored);
+  });
+
   test("skips directories where a negated rule re-includes a subdirectory", () => {
     writePaths([
       "allow/a/1.txt",

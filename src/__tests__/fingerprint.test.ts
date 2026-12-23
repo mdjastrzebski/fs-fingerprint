@@ -549,6 +549,30 @@ describe("calculateFingerprint", () => {
     expect(fingerprintSync).toEqual(fingerprint);
   });
 
+  test.each(["pk/*/", "pk/**/"])(
+    "keeps git ignores in a directory with the subdirectories-only rule `%s`",
+    async (rule) => {
+      writePaths(["pk/main.js", "pk/x.log", "pk/.env", "pk/gen/g.js", "src/1.txt"]);
+      writeFile(".gitignore", `${rule}\n*.log\n.env`);
+      execSync("git init", { cwd: basePath });
+
+      const cases = [
+        { dirPath: ".", files: ["pk/"], expectedPath: "pk/main.js" },
+        { dirPath: "src", files: ["../pk"], expectedPath: "../pk/main.js" },
+        { dirPath: "pk", files: undefined, expectedPath: "main.js" },
+      ];
+      for (const { dirPath, files, expectedPath } of cases) {
+        const cwd = path.join(basePath, dirPath);
+
+        const fingerprint = await calculateFingerprint(cwd, { files });
+        expect(fingerprint.files.map((file) => file.path)).toEqual([expectedPath]);
+
+        const fingerprintSync = calculateFingerprintSync(cwd, { files });
+        expect(fingerprintSync).toEqual(fingerprint);
+      }
+    },
+  );
+
   test.each([
     { name: "no parent rule", gitIgnore: "", tracked: false },
     { name: "a tracked file", gitIgnore: "", tracked: true },

@@ -72,7 +72,8 @@ export function getGitIgnoredPaths(
 
 /**
  * Returns the given directories that git ignore rules cover, including directories whose
- * whole content is matched (`dir/*`) and directories that contain tracked files. The
+ * whole content is matched (`dir/*`) and directories that contain tracked files, but not
+ * directories where only subdirectories are matched (`dir/*` with a trailing slash). The
  * repository root is never ignored. A `.gitignore` inside the directory counts only if it
  * ignores everything (`*`), as in Python virtualenvs and tool caches. An allowlist, where a
  * negated rule re-includes a subdirectory (`dir/*` with `!dir/sub/`), does not count.
@@ -124,33 +125,42 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
       }
     }
 
-    const matches = checkIgnore(rootPath, [...dirsByGitPath.keys(), ...parentsBySubdir.keys()]);
+    // A file that does not exist, to tell whether a directory-only rule also covers files
+    const toProbePath = (gitPath: string) => `${gitPath}fs-fingerprint-probe`;
+    const matches = checkIgnore(rootPath, [
+      ...dirsByGitPath.keys(),
+      ...[...dirsByGitPath.keys()].map(toProbePath),
+      ...parentsBySubdir.keys(),
+    ]);
+    const matchesByGitPath = new Map(matches.map((match) => [match.gitPath, match]));
 
-    const ignoredGitPaths = new Set<string>();
-    const allowlistGitPaths = new Set<string>();
-    for (const { source, pattern, gitPath } of matches) {
-      // `--verbose` also reports negated patterns
-      const isNegated = pattern.startsWith("!");
-      const parentGitPath = parentsBySubdir.get(gitPath);
-      if (parentGitPath !== undefined) {
-        if (isNegated) {
-          allowlistGitPaths.add(parentGitPath);
-        }
-        continue;
+    // `--verbose` also reports negated patterns
+    const isNegated = ({ pattern }: IgnoreMatch) => pattern.startsWith("!");
+
+    const allowlistGitPaths = new Set(
+      matches.filter(isNegated).map(({ gitPath }) => parentsBySubdir.get(gitPath)),
+    );
+
+    const isIgnored = (gitPath: string) => {
+      let match = matchesByGitPath.get(gitPath);
+      // A directory-only rule, such as `dir/*/`, can match the empty child name of `dir/`
+      // while it covers only subdirectories. A file inside shows whether files are covered.
+      if (match && !isNegated(match) && match.pattern.endsWith("/")) {
+        match = matchesByGitPath.get(toProbePath(gitPath));
       }
 
       // A `.gitignore` inside the directory can match its empty child name, even if it does
       // not ignore all of the content
-      if (
-        !isNegated &&
-        (!source.startsWith(gitPath) || ignoresEverything(nodePath.join(rootPath, source)))
-      ) {
-        ignoredGitPaths.add(gitPath);
-      }
-    }
+      return (
+        match !== undefined &&
+        !isNegated(match) &&
+        (!match.source.startsWith(gitPath) ||
+          ignoresEverything(nodePath.join(rootPath, match.source)))
+      );
+    };
 
     return [...dirsByGitPath]
-      .filter(([gitPath]) => ignoredGitPaths.has(gitPath) && !allowlistGitPaths.has(gitPath))
+      .filter(([gitPath]) => isIgnored(gitPath) && !allowlistGitPaths.has(gitPath))
       .map(([, dir]) => dir);
   } catch (error) {
     // Exit code 1 means that no pattern matches
