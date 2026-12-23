@@ -1296,6 +1296,23 @@ describe("calculateFingerprint", () => {
     });
   });
 
+  test.each([
+    "xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun",
+    "xcode-select: note: No developer tools were found, requesting install.",
+  ])("does not apply git ignores when git is a macOS stub: %s", async (message) => {
+    writePaths(["a.log"]);
+    writeFile(".gitignore", "*.log");
+    execSync("git init", { cwd: basePath });
+    writeFile("bin/git", `#!/bin/sh\necho "${message}" >&2\nexit 1\n`);
+    fs.chmodSync(path.join(basePath, "bin/git"), 0o755);
+
+    await withEnv({ PATH: path.join(basePath, "bin") }, async () => {
+      const fingerprint = await calculateFingerprint(basePath);
+      expect(findFile(fingerprint, "a.log")).toBeTruthy();
+      expect(calculateFingerprintSync(basePath)).toEqual(fingerprint);
+    });
+  });
+
   test("checks ignored directories when git pathspec variables are set", async () => {
     writePaths(["a.txt", "dist/b.txt"]);
     writeFile(".gitignore", "dist/");

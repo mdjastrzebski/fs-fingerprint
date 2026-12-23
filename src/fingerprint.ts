@@ -179,6 +179,15 @@ function isWithoutGit(basePath: string, error: unknown): boolean {
     return existsSync(nodePath.resolve(basePath));
   }
 
+  // Without the Xcode Command Line Tools, `git` on macOS is a stub that fails with these messages
+  if (
+    /^(?:xcrun: error: invalid active developer path|xcode-select: \w+: no developer tools were found)/im.test(
+      message,
+    )
+  ) {
+    return true;
+  }
+
   // "(or any ...)" tells apart a missing repository from a broken link to one.
   // Bare repositories and `.git` directories have no work tree.
   return /not a git repository \(or any|must be run in a work tree/.test(message);
