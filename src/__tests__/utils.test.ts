@@ -246,12 +246,14 @@ describe("mergePaths", () => {
 
 describe("partitionGitIgnores", () => {
   const gitIgnores = ["../../root/", ".env.local", "dist/", "ios/Pods/", "node_modules/"];
+  const noIgnoredDirs = () => [];
 
   test("picks literal paths equal to or inside git-ignored entries", () => {
     expect(
       partitionGitIgnores(
         ["node_modules/pkg-a/", "./ios/Pods", ".env.local", "../../root/file.txt"],
         gitIgnores,
+        noIgnoredDirs,
       ),
     ).toEqual({
       explicitFiles: ["node_modules/pkg-a/", "./ios/Pods", ".env.local", "../../root/file.txt"],
@@ -260,23 +262,43 @@ describe("partitionGitIgnores", () => {
   });
 
   test("skips glob patterns", () => {
-    expect(partitionGitIgnores(["**", "node_modules/*-a/", "dist/**"], gitIgnores)).toEqual({
+    expect(
+      partitionGitIgnores(["**", "node_modules/*-a/", "dist/**"], gitIgnores, noIgnoredDirs),
+    ).toEqual({
       explicitFiles: [],
       remainingGitIgnores: gitIgnores,
     });
   });
 
   test("skips literal paths that only contain git-ignored entries", () => {
-    expect(partitionGitIgnores(["ios/", "node_modules-extra/file.txt"], gitIgnores)).toEqual({
+    expect(
+      partitionGitIgnores(["ios/", "node_modules-extra/file.txt"], gitIgnores, noIgnoredDirs),
+    ).toEqual({
       explicitFiles: [],
       remainingGitIgnores: gitIgnores,
     });
   });
 
   test("handles no files", () => {
-    expect(partitionGitIgnores(undefined, gitIgnores)).toEqual({
+    expect(partitionGitIgnores(undefined, gitIgnores, noIgnoredDirs)).toEqual({
       explicitFiles: [],
       remainingGitIgnores: gitIgnores,
     });
+  });
+
+  test("lifts nested git ignores only for git-ignored directories", () => {
+    const nestedIgnores = ["android/", "android/build/", "dist/sub/", "dist/x.js", "ios/Pods/"];
+    const checkedDirs: string[] = [];
+
+    expect(
+      partitionGitIgnores(["./dist/", "android", "src/"], nestedIgnores, (dirs) => {
+        checkedDirs.push(...dirs);
+        return ["dist"];
+      }),
+    ).toEqual({
+      explicitFiles: ["./dist/", "android"],
+      remainingGitIgnores: ["android/build/", "ios/Pods/"],
+    });
+    expect(checkedDirs).toEqual(["dist", "android"]);
   });
 });

@@ -97,30 +97,43 @@ export function mergePaths(pathLists: string[][]): string[] {
 export interface PartitionedGitIgnores {
   /** Literal `files` entries that are git-ignored or inside a git-ignored directory. */
   explicitFiles: string[];
-  /** Git ignores that do not contain any of `explicitFiles`. */
+  /** Git ignores that still apply to `explicitFiles`. */
   remainingGitIgnores: string[];
 }
 
 /**
  * Finds literal (non-glob) `files` entries that git ignores, so they can be included anyway.
- * Git ignores nested inside such entries still apply to them.
+ * Git ignores nested inside such entries still apply to them, unless the entry itself is
+ * a git-ignored directory. Git lists its content separately for `dir/*` patterns
+ * and for directories with tracked files.
+ *
+ * @param filterIgnoredDirs - Returns the given directories that git ignores
  */
 export function partitionGitIgnores(
   files: readonly string[] | undefined,
   gitIgnores: readonly string[],
+  filterIgnoredDirs: (dirs: string[]) => string[],
 ): PartitionedGitIgnores {
+  const literals = (files ?? [])
+    .filter((pattern) => !isDynamicPattern(pattern))
+    .map((pattern) => ({ pattern, path: normalizeLiteralPath(pattern) }));
+
+  // Only directories with nested git ignores need the (slower) check of the directory itself
+  const dirsWithIgnores = literals
+    .map(({ path }) => path)
+    .filter((path) => gitIgnores.some((ignore) => isNestedIgnore(ignore, path)));
+  const ignoredDirs = new Set(dirsWithIgnores.length > 0 ? filterIgnoredDirs(dirsWithIgnores) : []);
+
   const explicitFiles: string[] = [];
   const bypassedIgnores = new Set<string>();
-  for (const pattern of files ?? []) {
-    if (isDynamicPattern(pattern)) {
-      continue;
-    }
-
-    const path = normalizeLiteralPath(pattern);
-    const containingIgnores = gitIgnores.filter((ignore) => isPathInside(path, ignore));
-    if (containingIgnores.length > 0) {
+  for (const { pattern, path } of literals) {
+    const liftedIgnores = gitIgnores.filter(
+      (ignore) =>
+        isPathInside(path, ignore) || (ignoredDirs.has(path) && isNestedIgnore(ignore, path)),
+    );
+    if (liftedIgnores.length > 0) {
       explicitFiles.push(pattern);
-      containingIgnores.forEach((ignore) => bypassedIgnores.add(ignore));
+      liftedIgnores.forEach((ignore) => bypassedIgnores.add(ignore));
     }
   }
 
@@ -138,6 +151,11 @@ function normalizeLiteralPath(path: string): string {
 /** Whether `path` equals the ignored file, or is the ignored directory (`dir/`) or inside it. */
 function isPathInside(path: string, ignore: string): boolean {
   return ignore.endsWith("/") ? `${path}/`.startsWith(ignore) : path === ignore;
+}
+
+/** Whether `ignore` is strictly inside the `dir` directory. */
+function isNestedIgnore(ignore: string, dir: string): boolean {
+  return ignore.startsWith(`${dir}/`) && ignore !== `${dir}/`;
 }
 
 function getGlobOptions(basePath: string, files: readonly string[], ignores?: readonly string[]) {

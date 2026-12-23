@@ -17,7 +17,7 @@ async function calculateFingerprint(
 
 Generates a fingerprint hash from the filesystem state under `basePath`.
 
-Git-ignored paths are excluded by default. A literal (non-glob) path in `files`, such as `node_modules/some-pkg/` or `.env.local`, is included even when git ignores it. Git-ignored paths inside it, and your `ignores`, still apply. Glob patterns never pull in git-ignored paths. Set `gitIgnore: false` to include all of them.
+Git-ignored paths are excluded by default. A literal (non-glob) path in `files`, such as `node_modules/some-pkg/` or `.env.local`, is included even when git ignores it. If it is a git-ignored directory, all of its content is included, also for `dir/*` ignore patterns and for directories with tracked files. If it is a regular directory, git-ignored paths inside it are still excluded. Your `ignores` always apply. Glob patterns never pull in git-ignored paths. Set `gitIgnore: false` to include all of them.
 
 Dotfiles and dot-directories (e.g. `.env`, `.github/`) are matched like any other path. `.git` entries and OS metadata files (`.DS_Store`, `Thumbs.db`) are always excluded. To leave out dotfiles, add `"**/.*"` to `ignores`.
 

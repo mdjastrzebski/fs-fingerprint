@@ -41,6 +41,45 @@ export function getGitIgnoredPaths(
   }
 }
 
+/**
+ * Returns the given directories that git ignore rules cover, including directories whose
+ * whole content is matched (`dir/*`) and directories that contain tracked files.
+ *
+ * @param basePath - Directory to resolve paths against
+ * @param dirs - Literal directory paths, with glob characters escaped
+ */
+export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]): string[] {
+  // The trailing slash makes git match `dir/*` patterns against the directory itself
+  const dirsByGitPath = new Map(dirs.map((dir) => [`${unescapePath(dir)}/`, dir]));
+
+  try {
+    // `--no-index` applies the ignore rules even if the directory contains tracked files
+    const output = execFileSync("git", ["check-ignore", "--no-index", "--stdin", "-z"], {
+      cwd: basePath,
+      encoding: "utf8",
+      input: [...dirsByGitPath.keys()].join("\0"),
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    return output.split("\0").flatMap((gitPath) => dirsByGitPath.get(gitPath) ?? []);
+  } catch (error) {
+    // Exit code 1 means that none of the paths are ignored
+    if ((error as { status?: number | null } | undefined)?.status === 1) {
+      return [];
+    }
+
+    const message = (error as Error)?.message || "Unknown error";
+    throw new Error(`Failed to check git ignored directories.\n\n${message}`, {
+      cause: error,
+    });
+  }
+}
+
+/** Reverts `escapePath` from tinyglobby. */
+function unescapePath(path: string): string {
+  return path.replace(/\\(?=[()[\]{}!*+?@|])/g, "");
+}
+
 function getGitRootPath(path: string): string {
   try {
     const output = execFileSync("git", ["rev-parse", "--show-cdup"], {

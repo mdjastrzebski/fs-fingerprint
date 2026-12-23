@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { createRootDir } from "../../test-utils/fs.js";
-import { getGitIgnoredPaths, rebasePath } from "../git.js";
+import { filterGitIgnoredDirs, getGitIgnoredPaths, rebasePath } from "../git.js";
 
 const { basePath, prepareRootDir, writePaths, writeFile } = createRootDir("git-test");
 
@@ -129,5 +129,29 @@ describe("rebasePaths", () => {
   test("handles basic cases", () => {
     expect(rebasePath("file.txt", "/a/b/", "/a/b/c/")).toEqual("../file.txt");
     expect(rebasePath("file.txt", "/a/", "/a/b/c/")).toEqual("../../file.txt");
+  });
+});
+
+describe("filterGitIgnoredDirs", () => {
+  test("returns directories covered by git ignore rules", () => {
+    writePaths(["a/1.txt", "b/2.txt", "c[1]/3.txt", "d/4.log", "e/build/5.txt"]);
+    writeFile(".gitignore", "a/\nb/*\nc\\[1\\]/*\n*.log\ne/build");
+    execSync("git init", { cwd: basePath });
+    execSync("git add -f a/1.txt", { cwd: basePath });
+
+    expect(filterGitIgnoredDirs(basePath, ["a", "b", "c\\[1\\]", "d", "e"])).toEqual([
+      "a",
+      "b",
+      "c\\[1\\]",
+    ]);
+    expect(filterGitIgnoredDirs(basePath, ["d", "e"])).toEqual([]);
+  });
+
+  test("throws when not in a git repo", () => {
+    writePaths(["a/1.txt"]);
+
+    expect(() => filterGitIgnoredDirs(basePath, ["a"])).toThrowError(
+      /Failed to check git ignored directories./,
+    );
   });
 });

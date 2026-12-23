@@ -1,7 +1,7 @@
 import { type Stats, statSync } from "node:fs";
 import { stat } from "node:fs/promises";
 
-import { getGitIgnoredPaths } from "./git.js";
+import { filterGitIgnoredDirs, getGitIgnoredPaths } from "./git.js";
 import { calculateContentHash } from "./inputs/content.js";
 import { calculateFileHash, calculateFileHashSync } from "./inputs/file.js";
 import type { Config, Fingerprint, FingerprintOptions } from "./types.js";
@@ -112,7 +112,9 @@ function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputF
   const gitIgnores = options?.gitIgnore === false ? [] : getGitIgnoresSafe(basePath, files);
   const mainGlob = { files, ignores: [...gitIgnores, ...ignores] };
 
-  const { explicitFiles, remainingGitIgnores } = partitionGitIgnores(files, gitIgnores);
+  const { explicitFiles, remainingGitIgnores } = partitionGitIgnores(files, gitIgnores, (dirs) =>
+    filterGitIgnoredDirsSafe(basePath, dirs),
+  );
   if (explicitFiles.length === 0) {
     return [mainGlob];
   }
@@ -126,6 +128,15 @@ function getGitIgnoresSafe(basePath: string, files?: readonly string[]): string[
     return getGitIgnoredPaths(basePath, { entireRepo: hasOutsidePaths });
   } catch {
     // Silently fall back to no git ignores (e.g. not a git repo, git not installed)
+    return [];
+  }
+}
+
+function filterGitIgnoredDirsSafe(basePath: string, dirs: readonly string[]): string[] {
+  try {
+    return filterGitIgnoredDirs(basePath, dirs);
+  } catch {
+    // Silently keep the nested git ignores, same as for other git errors
     return [];
   }
 }
