@@ -29,7 +29,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "bun run clean && tsup",
+    "build": "bun run clean && tsdown",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "test": "bun test",
@@ -58,7 +58,7 @@
     "rimraf": "^6.1.6",
     "tinybench": "^6.2.6",
     "ts-markdown-builder": "^0.7.0",
-    "tsup": "^9.0.0",
+    "tsdown": "^0.23.11",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   },
