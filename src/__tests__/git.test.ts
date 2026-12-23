@@ -126,6 +126,23 @@ describe("getGitIgnoredPaths", () => {
   });
 });
 
+describe("getGitIgnoredPaths output size", () => {
+  test("supports more than 1 MB of ignored paths", () => {
+    // Git lists each ignored file, because the directory also has a file that is not ignored
+    const dir = Array.from({ length: 3 }, () => "d".repeat(200)).join("/");
+    const ignoredPaths = Array.from(
+      { length: 1600 },
+      (_, i) => `${dir}/${"f".repeat(80)}-${i}.log`,
+    );
+    execSync("git init", { cwd: basePath });
+    execSync("git config core.longpaths true", { cwd: basePath });
+    writeFile(".gitignore", "*.log");
+    writePaths([`${dir}/keep.txt`, ...ignoredPaths]);
+
+    expect(getGitIgnoredPaths(basePath)).toEqual(ignoredPaths.sort());
+  });
+});
+
 describe("getGitIgnoredPaths environment", () => {
   test("ignores GIT_DIR set by git hooks", () => {
     writePaths(["pkg/a.txt", "pkg/node_modules/x.js"]);

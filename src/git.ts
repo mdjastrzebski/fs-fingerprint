@@ -143,6 +143,8 @@ function runGit(args: readonly string[], cwd: string, input?: string): string {
     env,
     encoding: "utf8",
     input,
+    // The default limit is 1 MB, which repositories with many ignored files can exceed
+    maxBuffer: Infinity,
     stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
 }
