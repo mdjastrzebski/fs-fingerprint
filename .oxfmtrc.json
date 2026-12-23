@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "sortPackageJson": false,
+  "sortImports": {
+    "newlinesBetween": true,
+    "customGroups": [
+      {
+        "groupName": "node",
+        "elementNamePattern": ["node:*", "node:*/**"]
+      }
+    ],
+    "groups": [
+      ["node"],
+      {
+        "newlinesBetween": false
+      },
+      ["builtin", "external", "internal", "unknown"],
+      ["parent", "sibling", "index"]
+    ]
+  }
+}

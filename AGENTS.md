@@ -12,9 +12,9 @@ bun test src/__tests__/fingerprint.test.ts  # Run a single test file
 bun run build               # Build (clean + tsup)
 bun run typecheck            # TypeScript type checking
 bun run lint                 # ESLint
-bun run prettier:check       # Check formatting
-bun run prettier:write       # Auto-format
-bun run validate             # Full validation (typecheck + lint + test + prettier)
+bun run format:check         # Check formatting and import order (oxfmt)
+bun run format               # Auto-format and sort imports (oxfmt)
+bun run validate             # Full validation (typecheck + lint + test + format)
 bun run bench                # Run benchmarks
 ```
 
@@ -59,9 +59,10 @@ Tests use Bun's built-in test runner. Test files live in `__tests__/` directorie
 
 ESLint uses flat config format. Notable rules:
 
-- `simple-import-sort` for import ordering
 - TypeScript inline type imports enforced
 - `.only` and `.skip` are forbidden in test files
+
+Import order is enforced by `oxfmt` (`sortImports` in `.oxfmtrc.json`), not by the linter.
 
 ## Dependency updates
 
