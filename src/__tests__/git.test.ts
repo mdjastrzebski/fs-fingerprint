@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 
@@ -160,6 +161,21 @@ describe("filterGitIgnoredDirs", () => {
       "../../x\\[1\\]",
     ]);
     expect(filterGitIgnoredDirs(basePath, ["."])).toEqual([]);
+  });
+
+  test("follows `../` through the parents of a symlinked directory as written", () => {
+    writePaths(["repo/a/b/pkg/1.txt", "repo/c/2.txt", "repo/a/b/c/3.txt"]);
+    writeFile("repo/.gitignore", "/c/");
+    execSync("git init", { cwd: path.join(basePath, "repo") });
+
+    const target = path.join(basePath, "repo/a/b/pkg");
+    const insideLink = path.join(basePath, "repo/link");
+    fs.symlinkSync(target, insideLink, "junction");
+    expect(filterGitIgnoredDirs(insideLink, ["..", "../c"])).toEqual(["../c"]);
+
+    const outsideLink = path.join(basePath, "link");
+    fs.symlinkSync(target, outsideLink, "junction");
+    expect(filterGitIgnoredDirs(outsideLink, ["..", "../repo/c"])).toEqual(["../repo/c"]);
   });
 
   test("throws when not in a git repo", () => {

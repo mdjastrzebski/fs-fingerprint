@@ -938,6 +938,39 @@ describe("calculateFingerprint", () => {
     `);
   });
 
+  test("applies git ignores when basePath is a symlink into the repository", async () => {
+    writePaths(["repo/a/b/pkg/a.ts", "repo/a/b/pkg/node_modules/x.js", "repo/a/b/other.log"]);
+    writePaths(["repo/a/b/other.ts", "repo/other.ts", "repo/other.log", "other.log"]);
+    writeFile("repo/.gitignore", "node_modules/\n*.log");
+    execSync("git init", { cwd: path.join(basePath, "repo") });
+
+    const target = path.join(basePath, "repo/a/b/pkg");
+    const getPaths = async (linkPath: string, files: string[]) => {
+      const fingerprint = await calculateFingerprint(linkPath, { files });
+      expect(calculateFingerprintSync(linkPath, { files })).toEqual(fingerprint);
+      return fingerprint.files.map((file) => file.path);
+    };
+
+    const outsideLink = path.join(basePath, "link");
+    fs.symlinkSync(target, outsideLink, "junction");
+    expect(await getPaths(outsideLink, ["**", "../nothing"])).toEqual(["a.ts"]);
+    expect(await getPaths(outsideLink, ["**", "../repo/a/b/other.*"])).toEqual([
+      "../repo/a/b/other.ts",
+      "a.ts",
+    ]);
+
+    // `../` leads to the parent of the link, not to the parent of its target
+    const insideLink = path.join(basePath, "repo/link");
+    fs.symlinkSync(target, insideLink, "junction");
+    expect(await getPaths(insideLink, ["**", "../other.*"])).toEqual(["../other.ts", "a.ts"]);
+    expect(getGitIgnoredPaths(insideLink, { entireRepo: true })).toEqual([
+      "../a/b/other.log",
+      "../a/b/pkg/node_modules/",
+      "../other.log",
+      "node_modules/",
+    ]);
+  });
+
   test("handles binary file content", async () => {
     // PNG-like header bytes — not valid UTF-8
     const binaryContent = Buffer.from([

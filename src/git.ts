@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import * as nodePath from "node:path";
 import { escapePath } from "tinyglobby";
 
@@ -17,7 +18,8 @@ export function getGitIgnoredPaths(
   basePath: string,
   { entireRepo }: GetGitIgnoredPathsOptions = {},
 ): string[] {
-  const cwd = entireRepo ? getGitRootPath(basePath) : nodePath.resolve(basePath);
+  const gitRoot = entireRepo ? getGitRoot(basePath) : undefined;
+  const cwd = gitRoot?.realRoot ?? nodePath.resolve(basePath);
 
   try {
     const output = execFileSync(
@@ -27,8 +29,18 @@ export function getGitIgnoredPaths(
     );
 
     let result = output.split("\0").filter(Boolean);
-    if (entireRepo) {
-      result = result.map((filePath) => rebasePath(filePath, cwd, basePath));
+    if (gitRoot) {
+      const { base, realBase, root, realRoot } = gitRoot;
+      // Paths inside `basePath` are relative to its real location, and `../` paths lead
+      // through the parents of `basePath` as written. Both are the same without symlinks.
+      result = result.flatMap((filePath) => {
+        const inside = rebasePath(filePath, realRoot, realBase);
+        const outside = rebasePath(filePath, root, base);
+        return [
+          ...(isParentPath(inside) ? [] : [inside]),
+          ...(isParentPath(outside) ? [outside] : []),
+        ];
+      });
     }
     result = result.map((filePath) => escapePath(filePath));
 
@@ -60,10 +72,25 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
 
     // Paths relative to the repository root, like the rule sources that git reports.
     // The trailing slash makes git match `dir/*` patterns against the directory itself.
-    const dirsByGitPath = new Map(
-      dirs.map((dir) => [nodePath.posix.join(prefix, unescapePath(dir), "/"), dir]),
-    );
-    dirsByGitPath.delete("./");
+    let gitRoot: GitRoot | undefined;
+    const toGitPath = (path: string) => {
+      if (!isParentPath(path)) {
+        return nodePath.posix.join(prefix, path, "/");
+      }
+
+      // `../` leads through the parents of `basePath` as written, which can differ from
+      // the parents of its real location
+      gitRoot ??= getGitRoot(basePath);
+      return nodePath.posix.join(".", rebasePath(path, gitRoot.base, gitRoot.root), "/");
+    };
+
+    const dirsByGitPath = new Map(dirs.map((dir) => [toGitPath(unescapePath(dir)), dir]));
+    // The repository root, and directories outside of the repository, are never ignored
+    for (const gitPath of dirsByGitPath.keys()) {
+      if (gitPath === "./" || isParentPath(gitPath)) {
+        dirsByGitPath.delete(gitPath);
+      }
+    }
     if (dirsByGitPath.size === 0) {
       return [];
     }
@@ -111,21 +138,57 @@ export function unescapePath(path: string): string {
   return path.replace(/\\(?=[()[\]{}!*+?@|])/g, "");
 }
 
-function getGitRootPath(path: string): string {
+interface GitRoot {
+  /** `basePath` as written, made absolute. */
+  base: string;
+  /** `base` with symlinks resolved. */
+  realBase: string;
+  /** Repository root, written through the parents of `base`. */
+  root: string;
+  /** Repository root with symlinks resolved. */
+  realRoot: string;
+}
+
+function getGitRoot(basePath: string): GitRoot {
   try {
+    const base = nodePath.resolve(basePath);
     const output = execFileSync("git", ["rev-parse", "--show-cdup"], {
-      cwd: path,
+      cwd: base,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
 
-    return output ? nodePath.join(path, output) : path;
+    // Git reports the way up from the real location of `base`
+    const realBase = realpathSync(base);
+    const realRoot = nodePath.join(realBase, output, ".");
+
+    return { base, realBase, root: findThroughParents(realRoot, base), realRoot };
   } catch (error) {
     const message = (error as Error)?.message || "Unknown error";
     throw new Error(`Failed to get git root path.\n\n${message}`, {
       cause: error,
     });
   }
+}
+
+/**
+ * Returns `realPath` written through the closest parent of `path` (or `path` itself) that
+ * contains it, so that relative paths between the result and `path` work as written.
+ */
+function findThroughParents(realPath: string, path: string): string {
+  const relativePath = nodePath.relative(realpathSync(path), realPath);
+  // An absolute path means that there is no relative one, such as between Windows drives
+  if (!nodePath.isAbsolute(relativePath) && relativePath.split(nodePath.sep)[0] !== "..") {
+    return nodePath.join(path, relativePath);
+  }
+
+  const parentPath = nodePath.dirname(path);
+  return parentPath === path ? realPath : findThroughParents(realPath, parentPath);
+}
+
+/** Whether a relative POSIX path leads outside of the directory that it starts from. */
+function isParentPath(path: string): boolean {
+  return path === ".." || path.startsWith("../");
 }
 
 /**
