@@ -18,6 +18,6 @@ Default delivery is draft PRs.
 
 ## Caps
 
-| Package       | Cap   | Reason                                                                    | End condition                      |
-| ------------- | ----- | ------------------------------------------------------------------------- | ---------------------------------- |
-| `@types/node` | `^24` | `engines.node` is `>=20`; newer types describe APIs that older Node lacks | `engines.node` is raised to `>=26` |
+| Package       | Cap   | Reason                                                                       | End condition                      |
+| ------------- | ----- | ---------------------------------------------------------------------------- | ---------------------------------- |
+| `@types/node` | `^24` | `engines.node` is `>=22.12`; newer types describe APIs that older Node lacks | `engines.node` is raised to `>=26` |

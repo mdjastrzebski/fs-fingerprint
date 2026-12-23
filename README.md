@@ -118,7 +118,7 @@ const { hash } = await calculateFingerprint("/project/path", {
 
 ## Requirements
 
-- Node.js >= 20
+- Node.js >= 22.12
 - ESM only (no CommonJS)
 
 ## How it works

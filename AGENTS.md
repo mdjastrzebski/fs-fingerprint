@@ -49,7 +49,7 @@ bun run bench                # Run benchmarks
 - **Content-only file hashing**: file hashes are based solely on content, not metadata
 - **Both async and sync APIs** with identical interfaces and results
 - **ESM-only** (no CommonJS output)
-- **Node.js >= 20** required
+- **Node.js >= 22.12** required
 
 ## Testing
 
