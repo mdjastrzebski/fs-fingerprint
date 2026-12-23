@@ -12,8 +12,8 @@ Default delivery is draft PRs.
 
 | Group       | Separate PR from | Additional checks                                       |
 | ----------- | ---------------- | ------------------------------------------------------- |
-| TypeScript  | major            | Compare `dist/` before and after `bun run build`        |
-| `tsdown`    | never            | Compare `dist/` before and after `bun run build`        |
+| TypeScript  | major            | Compare `dist/` before and after `node --run build`     |
+| `tsdown`    | never            | Compare `dist/` before and after `node --run build`     |
 | `tinybench` | never            | Run `node --run bench` (the Benchmark workflow uses it) |
 
 ## Caps

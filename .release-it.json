@@ -1,7 +1,12 @@
 {
   "hooks": {
-    "before:init": ["bun run typecheck", "bun run lint", "node --run test", "bun run clean"],
-    "after:bump": "bun run build",
+    "before:init": [
+      "node --run typecheck",
+      "node --run lint",
+      "node --run test",
+      "node --run clean"
+    ],
+    "after:bump": "node --run build",
     "after:release": "echo Successfully released ${name} v${version} to ${repo.repository}."
   },
   "git": {

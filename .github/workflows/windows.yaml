@@ -28,14 +28,14 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build
-        run: bun run build
+        run: node --run build
 
       - name: Clean and rebuild
         shell: bash
         run: |
-          bun run clean
+          node --run clean
           test ! -e dist
-          bun run build
+          node --run build
 
       - name: Test on Node
         run: node --run test

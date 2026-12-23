@@ -5,22 +5,22 @@ This file provides guidance to AI Agents when working with code in this reposito
 ## Commands
 
 ```bash
-node --run test             # Run tests once on Node.js (Vitest)
-bun test                    # Run tests once on Bun (Bun's test runner)
-node --run test -- --coverage  # Run tests with coverage
-node --run test -- src/__tests__/fingerprint.test.ts  # Run a single test file
-bun run build               # Build (clean + tsdown)
-bun run typecheck            # TypeScript type checking
-bun run lint                 # oxlint
-bun run format:check         # Check formatting and import order (oxfmt)
-bun run format               # Auto-format and sort imports (oxfmt)
-bun run validate             # Full validation (typecheck + lint + test + format)
-node --run bench            # Run benchmarks
+node --run test                                                # Run tests once on Node.js (Vitest)
+bun test                                                       # Run tests once on Bun (Bun's test runner)
+node --run test -- --coverage                                  # Run tests with coverage
+node --run test -- src/__tests__/fingerprint.test.ts           # Run a single test file
+node --run build                                               # Build (clean + tsdown)
+node --run typecheck                                           # TypeScript type checking
+node --run lint                                                # oxlint
+node --run format:check                                        # Check formatting and import order (oxfmt)
+node --run format                                              # Auto-format and sort imports (oxfmt)
+node --run validate                                            # Full validation (typecheck + lint + test + format)
+node --run bench                                               # Run benchmarks
 ```
 
 ## Architecture
 
-**fs-fingerprint** is an ESM-only TypeScript library that generates deterministic fingerprint hashes from filesystem state and arbitrary content inputs. Node.js is the main runtime. Bun is the package manager and script runner, and a secondary runtime that is tested for compatibility. tsdown does the bundling.
+**fs-fingerprint** is an ESM-only TypeScript library that generates deterministic fingerprint hashes from filesystem state and arbitrary content inputs. Node.js is the main runtime. Bun is the package manager, and a secondary runtime that is tested for compatibility. tsdown does the bundling.
 
 ### Core Flow
 
