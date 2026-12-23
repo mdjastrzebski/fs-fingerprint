@@ -1,7 +1,7 @@
 import { type Stats, statSync } from "node:fs";
 import { stat } from "node:fs/promises";
 
-import { filterGitIgnoredDirs, getGitIgnoredPaths } from "./git.js";
+import { filterGitIgnoredDirs, getGitIgnoredPaths, isGitIgnoredDir } from "./git.js";
 import { calculateContentHash } from "./inputs/content.js";
 import { calculateFileHash, calculateFileHashSync } from "./inputs/file.js";
 import type { Config, Fingerprint, FingerprintOptions } from "./types.js";
@@ -107,6 +107,7 @@ function assertBasePathDirectory(basePath: string, stats: Stats): void {
 /**
  * Returns the globs to run. Literal `files` entries that git ignores get a second glob,
  * so they are included without lifting the same git ignores for the other patterns.
+ * If git ignores `basePath` itself, git ignores apply only to patterns that lead outside of it.
  */
 function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputFilesOptions[] {
   const { files, ignores = [] } = options ?? {};
@@ -119,11 +120,19 @@ function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputF
     gitIgnores,
     (dirs) => filterGitIgnoredDirsSafe(basePath, dirs),
   );
-  if (explicitFiles.length === 0) {
-    return [mainGlob];
+  const globs: GetInputFilesOptions[] = [mainGlob];
+  if (explicitFiles.length > 0) {
+    globs.push({ files: explicitFiles, ignores: [...remainingGitIgnores, ...ignores] });
   }
 
-  return [mainGlob, { files: explicitFiles, ignores: [...remainingGitIgnores, ...ignores] }];
+  if (gitIgnores.length === 0 || !isGitIgnoredDirSafe(basePath)) {
+    return globs;
+  }
+
+  const isInside = (pattern: string) => getParentPrefix(basePath, pattern) === "";
+  const insideGlob = { files: files?.filter(isInside), ignores };
+  // Without outside patterns, `insideGlob` finds everything that the other globs can find
+  return files?.some((pattern) => !isInside(pattern)) ? [...globs, insideGlob] : [insideGlob];
 }
 
 function getGitIgnoresSafe(basePath: string, files?: readonly string[]): string[] {
@@ -143,5 +152,14 @@ function filterGitIgnoredDirsSafe(basePath: string, dirs: readonly string[]): st
   } catch {
     // Silently keep the nested git ignores, same as for other git errors
     return [];
+  }
+}
+
+function isGitIgnoredDirSafe(dirPath: string): boolean {
+  try {
+    return isGitIgnoredDir(dirPath);
+  } catch {
+    // Silently keep the git ignores, same as for other git errors
+    return false;
   }
 }

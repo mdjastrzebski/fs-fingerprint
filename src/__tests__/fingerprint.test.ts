@@ -604,6 +604,78 @@ describe("calculateFingerprint", () => {
     expect(fingerprintSync).toEqual(fingerprint);
   });
 
+  test.each([
+    { name: "dir/", gitIgnore: "dist/", tracked: false },
+    { name: "dir/ with a tracked file", gitIgnore: "dist/", tracked: true },
+    { name: "dir/*", gitIgnore: "dist/*", tracked: false },
+    { name: "dir/* with a negated file", gitIgnore: "dist/*\n!dist/keep", tracked: false },
+  ])('includes all files when "basePath" is ignored by $name', async (params) => {
+    writePaths(["dist/keep", "dist/x.log", "dist/sub/y.js", "logs/z.log", "src/file-1.txt"]);
+    writeFile(".gitignore", `${params.gitIgnore}\n*.log`);
+    execSync("git init", { cwd: basePath });
+    if (params.tracked) {
+      execSync("git add -f dist/keep", { cwd: basePath });
+    }
+
+    const distPath = path.join(basePath, "dist");
+    const cases = [
+      { files: undefined, expectedPaths: ["keep", "sub/y.js", "x.log"] },
+      { files: ["x.log"], expectedPaths: ["x.log"] },
+      // Git ignores still apply outside of "basePath"
+      {
+        files: ["**", "../logs", "../src/*"],
+        expectedPaths: ["../src/file-1.txt", "keep", "sub/y.js", "x.log"],
+      },
+    ];
+
+    for (const { files, expectedPaths } of cases) {
+      const options: FingerprintOptions = { files: files && [...files, "../logs/*"] };
+
+      const fingerprint = await calculateFingerprint(distPath, options);
+      expect(fingerprint.files.map((file) => file.path)).toEqual(expectedPaths);
+
+      const fingerprintSync = calculateFingerprintSync(distPath, options);
+      expect(fingerprintSync).toEqual(fingerprint);
+    }
+  });
+
+  test.each(["dist/sub", "dist/sub/deep"])(
+    'includes all files when "basePath" is %s inside an ignored directory',
+    async (dirPath) => {
+      writePaths([`${dirPath}/x.log`, "src/file-1.txt"]);
+      writeFile(".gitignore", "dist/\n*.log");
+      execSync("git init", { cwd: basePath });
+
+      const root = path.relative(path.join(basePath, dirPath), basePath).split(path.sep).join("/");
+      const options: FingerprintOptions = { files: ["**", `${root}/src`] };
+
+      const fingerprint = await calculateFingerprint(path.join(basePath, dirPath), options);
+      expect(fingerprint.files.map((file) => file.path)).toEqual([
+        `${root}/src/file-1.txt`,
+        "x.log",
+      ]);
+
+      const fingerprintSync = calculateFingerprintSync(path.join(basePath, dirPath), options);
+      expect(fingerprintSync).toEqual(fingerprint);
+    },
+  );
+
+  test.each([
+    { name: "a `*` rule at the repository root", dirPath: ".", gitIgnore: "*\n!*/\n!*.js" },
+    { name: "its own `.gitignore`", dirPath: "pkg", gitIgnore: "*\n!*.js" },
+  ])('keeps git ignores when "basePath" is covered only by $name', async (params) => {
+    const dirPath = path.join(basePath, params.dirPath);
+    writePaths([`${params.dirPath}/index.js`, `${params.dirPath}/x.log`]);
+    writeFile(`${params.dirPath}/.gitignore`, params.gitIgnore);
+    execSync("git init", { cwd: basePath });
+
+    const fingerprint = await calculateFingerprint(dirPath);
+    expect(fingerprint.files.map((file) => file.path)).toEqual(["index.js"]);
+
+    const fingerprintSync = calculateFingerprintSync(dirPath);
+    expect(fingerprintSync).toEqual(fingerprint);
+  });
+
   test('excludes always ignored entries in any path form outside of "basePath"', async () => {
     writePaths([
       "file.txt",

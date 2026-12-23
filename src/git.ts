@@ -75,6 +75,42 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
   }
 }
 
+/**
+ * Whether git ignore rules cover the `dirPath` directory itself, including `dir/*` patterns
+ * and directories that contain tracked files. The repository root is never ignored, and
+ * neither is a directory that only has ignore rules of its own.
+ */
+export function isGitIgnoredDir(dirPath: string): boolean {
+  const [rootPath = "", prefix = ""] = execFileSync(
+    "git",
+    ["rev-parse", "--show-toplevel", "--show-prefix"],
+    { cwd: dirPath, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  ).split("\n");
+  if (prefix === "") {
+    return false;
+  }
+
+  try {
+    // Outputs the source file, line number, pattern, and path of the matching rule
+    const [source = "", , pattern = ""] = execFileSync(
+      "git",
+      ["check-ignore", "--no-index", "--verbose", "--stdin", "-z"],
+      { cwd: rootPath, encoding: "utf8", input: prefix, stdio: ["pipe", "pipe", "pipe"] },
+    ).split("\0");
+
+    // `--verbose` also reports negated patterns. A `.gitignore` inside the directory can
+    // match its empty child name, but git does not apply it to the directory itself.
+    return !pattern.startsWith("!") && !source.startsWith(prefix);
+  } catch (error) {
+    // Exit code 1 means that no pattern matches
+    if ((error as { status?: number | null } | undefined)?.status === 1) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
 /** Reverts `escapePath` from tinyglobby. */
 export function unescapePath(path: string): string {
   return path.replace(/\\(?=[()[\]{}!*+?@|])/g, "");
