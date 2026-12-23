@@ -29,18 +29,18 @@
     "dist"
   ],
   "scripts": {
-    "build": "bun run clean && tsdown",
+    "build": "node --run clean && tsdown",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "test": "vitest run",
     "format:check": "oxfmt --check .",
     "format": "oxfmt .",
-    "validate": "bun run typecheck && bun run lint && node --run test && bun run format:check",
-    "validate:fix": "bun run format && bun run lint --fix && bun run typecheck && node --run test",
-    "clean": "rm -rf ./dist",
+    "validate": "node --run typecheck && node --run lint && node --run test && node --run format:check",
+    "validate:fix": "node --run format && node --run lint -- --fix && node --run typecheck && node --run test",
+    "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
     "bench": "tsx benchmarks/benchmark.ts",
     "release": "release-it",
-    "size": "bun run build && pkg-size"
+    "size": "node --run build && pkg-size"
   },
   "dependencies": {
     "tinyglobby": "^0.2.15"
