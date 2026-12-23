@@ -63,7 +63,7 @@
     "ts-markdown-builder": "^0.7.0",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
-    "typescript": "^5.9.2",
+    "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0"
   },
   "engines": {
