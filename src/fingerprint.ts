@@ -10,6 +10,7 @@ import {
   type GetInputFilesOptions,
   getInputFilesSync,
   getParentPrefix,
+  isNegatedPattern,
   mergeHashes,
   mergePaths,
   partitionGitIgnores,
@@ -108,6 +109,7 @@ function assertBasePathDirectory(basePath: string, stats: Stats): void {
  * Returns the globs to run. Literal `files` entries that git ignores get a second glob,
  * so they are included without lifting the same git ignores for the other patterns.
  * If git ignores `basePath` itself, git ignores apply only to patterns that lead outside of it.
+ * Negated `files` patterns apply to every glob.
  */
 function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputFilesOptions[] {
   const { files, ignores = [] } = options ?? {};
@@ -122,17 +124,21 @@ function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputF
   );
   const globs: GetInputFilesOptions[] = [mainGlob];
   if (explicitFiles.length > 0) {
-    globs.push({ files: explicitFiles, ignores: [...remainingGitIgnores, ...ignores] });
+    globs.push({
+      files: [...explicitFiles, ...(files?.filter(isNegatedPattern) ?? [])],
+      ignores: [...remainingGitIgnores, ...ignores],
+    });
   }
 
   if (gitIgnores.length === 0 || filterGitIgnoredDirsSafe(basePath, ["."]).length === 0) {
     return globs;
   }
 
-  const isInside = (pattern: string) => getParentPrefix(basePath, pattern) === "";
-  const insideGlob = { files: files?.filter(isInside), ignores };
+  const isOutside = (pattern: string) =>
+    !isNegatedPattern(pattern) && getParentPrefix(basePath, pattern) !== "";
+  const insideGlob = { files: files?.filter((pattern) => !isOutside(pattern)), ignores };
   // Without outside patterns, `insideGlob` finds everything that the other globs can find
-  return files?.some((pattern) => !isInside(pattern)) ? [...globs, insideGlob] : [insideGlob];
+  return files?.some(isOutside) ? [...globs, insideGlob] : [insideGlob];
 }
 
 function getGitIgnoresSafe(basePath: string, files?: readonly string[]): string[] {

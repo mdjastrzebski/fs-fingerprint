@@ -609,6 +609,53 @@ describe("calculateFingerprint", () => {
     }
   });
 
+  test("applies negated patterns to git-ignored files listed explicitly in files", async () => {
+    writePaths([
+      "pkg/file-1.txt",
+      "node_modules/pkg-a/index.js",
+      "node_modules/pkg-a/dist/x.js",
+      "dist/y.js",
+      "dist/sub/z.js",
+    ]);
+    writeFile(".gitignore", "node_modules\ndist/");
+    execSync("git init", { cwd: basePath });
+
+    const cases = [
+      {
+        dirPath: ".",
+        files: ["**", "node_modules/pkg-a", "!node_modules/pkg-a/dist"],
+        expectedPaths: [".gitignore", "node_modules/pkg-a/index.js", "pkg/file-1.txt"],
+      },
+      {
+        dirPath: ".",
+        files: ["node_modules/pkg-a/index.js", "!node_modules/pkg-a/index.js"],
+        expectedPaths: [],
+      },
+      {
+        dirPath: "pkg",
+        files: ["**", "../node_modules/pkg-a", "!../node_modules/pkg-a/dist"],
+        expectedPaths: ["../node_modules/pkg-a/index.js", "file-1.txt"],
+      },
+      // "basePath" is git-ignored
+      { dirPath: "dist", files: ["**", "!sub"], expectedPaths: ["y.js"] },
+      {
+        dirPath: "dist",
+        files: ["**", "../node_modules/pkg-a", "!sub", "!../node_modules/pkg-a/dist"],
+        expectedPaths: ["../node_modules/pkg-a/index.js", "y.js"],
+      },
+    ];
+
+    for (const { dirPath, files, expectedPaths } of cases) {
+      const options: FingerprintOptions = { files };
+
+      const fingerprint = await calculateFingerprint(path.join(basePath, dirPath), options);
+      expect(fingerprint.files.map((file) => file.path)).toEqual(expectedPaths);
+
+      const fingerprintSync = calculateFingerprintSync(path.join(basePath, dirPath), options);
+      expect(fingerprintSync).toEqual(fingerprint);
+    }
+  });
+
   test("does not include git-ignored files matched only by glob patterns", async () => {
     writePaths(["src/file-1.txt", "node_modules/pkg-a/index.js"]);
     writeFile(".gitignore", "node_modules");

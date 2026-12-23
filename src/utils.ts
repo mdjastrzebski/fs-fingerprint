@@ -93,6 +93,11 @@ export function mergePaths(pathLists: string[][]): string[] {
   return [...new Set(pathLists.flat())].sort();
 }
 
+/** Whether `tinyglobby` excludes matches of the pattern. `!(...)` is an extglob instead. */
+export function isNegatedPattern(pattern: string): boolean {
+  return pattern.startsWith("!") && !pattern.startsWith("!(");
+}
+
 export interface PartitionedGitIgnores {
   /** Literal `files` entries that are git-ignored or inside a git-ignored directory. */
   explicitFiles: string[];
