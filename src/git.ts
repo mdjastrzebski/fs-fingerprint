@@ -22,10 +22,9 @@ export function getGitIgnoredPaths(
   const cwd = gitRoot?.realRoot ?? nodePath.resolve(basePath);
 
   try {
-    const output = execFileSync(
-      "git",
+    const output = runGit(
       ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
-      { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      cwd,
     );
 
     let result = output.split("\0").filter(Boolean);
@@ -64,10 +63,9 @@ export function getGitIgnoredPaths(
  */
 export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]): string[] {
   try {
-    const [rootPath = "", prefix = ""] = execFileSync(
-      "git",
+    const [rootPath = "", prefix = ""] = runGit(
       ["rev-parse", "--show-toplevel", "--show-prefix"],
-      { cwd: basePath, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      basePath,
     ).split("\n");
 
     // Paths relative to the repository root, like the rule sources that git reports.
@@ -96,15 +94,10 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
     }
 
     // `--no-index` applies the ignore rules even if the directory contains tracked files
-    const output = execFileSync(
-      "git",
+    const output = runGit(
       ["check-ignore", "--no-index", "--verbose", "--stdin", "-z"],
-      {
-        cwd: rootPath,
-        encoding: "utf8",
-        input: [...dirsByGitPath.keys()].join("\0"),
-        stdio: ["pipe", "pipe", "pipe"],
-      },
+      rootPath,
+      [...dirsByGitPath.keys()].join("\0"),
     ).split("\0");
 
     // Each match is the source file, line number, pattern, and path of the rule
@@ -133,6 +126,27 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
   }
 }
 
+/**
+ * Runs git for the repository that contains `cwd`. Git hooks set variables such as `GIT_DIR`,
+ * which would make git treat `cwd` as the repository root and miss parent `.gitignore` files.
+ */
+function runGit(args: readonly string[], cwd: string, input?: string): string {
+  const env = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_WORK_TREE;
+  delete env.GIT_COMMON_DIR;
+  delete env.GIT_INDEX_FILE;
+  delete env.GIT_PREFIX;
+
+  return execFileSync("git", args, {
+    cwd,
+    env,
+    encoding: "utf8",
+    input,
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+  });
+}
+
 /** Reverts `escapePath` from tinyglobby. */
 export function unescapePath(path: string): string {
   return path.replace(/\\(?=[()[\]{}!*+?@|])/g, "");
@@ -152,11 +166,7 @@ interface GitRoot {
 function getGitRoot(basePath: string): GitRoot {
   try {
     const base = nodePath.resolve(basePath);
-    const output = execFileSync("git", ["rev-parse", "--show-cdup"], {
-      cwd: base,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
+    const output = runGit(["rev-parse", "--show-cdup"], base).trim();
 
     // Git reports the way up from the real location of `base`
     const realBase = realpathSync(base);

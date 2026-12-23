@@ -126,6 +126,28 @@ describe("getGitIgnoredPaths", () => {
   });
 });
 
+describe("getGitIgnoredPaths environment", () => {
+  test("ignores GIT_DIR set by git hooks", () => {
+    writePaths(["pkg/a.txt", "pkg/node_modules/x.js"]);
+    writeFile(".gitignore", "node_modules");
+    execSync("git init", { cwd: basePath });
+
+    const originalGitDir = process.env.GIT_DIR;
+    process.env.GIT_DIR = path.join(basePath, ".git");
+    try {
+      const packagePath = path.join(basePath, "pkg");
+      expect(getGitIgnoredPaths(packagePath)).toEqual(["node_modules/"]);
+      expect(getGitIgnoredPaths(packagePath, { entireRepo: true })).toEqual(["node_modules/"]);
+    } finally {
+      if (originalGitDir === undefined) {
+        delete process.env.GIT_DIR;
+      } else {
+        process.env.GIT_DIR = originalGitDir;
+      }
+    }
+  });
+});
+
 describe("rebasePaths", () => {
   test("handles basic cases", () => {
     expect(rebasePath("file.txt", "/a/b/", "/a/b/c/")).toEqual("../file.txt");
