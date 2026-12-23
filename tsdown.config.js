@@ -8,4 +8,6 @@ export default defineConfig({
   target: "es2022",
   // Emit `index.js` and `index.d.ts`, as `package.json` expects, not `.mjs` and `.d.mts`.
   fixedExtension: false,
+  // Editors read the docs from `index.d.ts`, which keeps its comments.
+  outputOptions: { comments: false },
 });
