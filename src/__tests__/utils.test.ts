@@ -1,3 +1,4 @@
+import * as path from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { createRootDir } from "../../test-utils/fs.js";
@@ -314,16 +315,18 @@ describe("partitionGitIgnores", () => {
   });
 
   test("compares absolute paths and `../` paths relative to basePath", () => {
-    const files = ["/repo/pkg/.env.local", "../pkg/dist/", "./../../repo/root/file.txt"];
+    // Starts with a drive letter on Windows
+    const repo = path.resolve("/repo").split(path.sep).join("/");
+    const files = [`${repo}/pkg/.env.local`, "../pkg/dist/", "./../../repo/root/file.txt"];
 
-    expect(partitionGitIgnores("/repo/pkg/", files, gitIgnores, noIgnoredDirs)).toEqual({
-      explicitFiles: ["/repo/pkg/.env.local", "../pkg/dist/"],
+    expect(partitionGitIgnores(`${repo}/pkg/`, files, gitIgnores, noIgnoredDirs)).toEqual({
+      explicitFiles: [`${repo}/pkg/.env.local`, "../pkg/dist/"],
       remainingGitIgnores: ["../../root/", "ios/Pods/", "node_modules/"],
     });
     expect(
-      partitionGitIgnores("/repo/a/pkg", ["/repo/root/file.txt"], gitIgnores, noIgnoredDirs),
+      partitionGitIgnores(`${repo}/a/pkg`, [`${repo}/root/file.txt`], gitIgnores, noIgnoredDirs),
     ).toEqual({
-      explicitFiles: ["/repo/root/file.txt"],
+      explicitFiles: [`${repo}/root/file.txt`],
       remainingGitIgnores: [".env.local", "dist/", "ios/Pods/", "node_modules/"],
     });
   });
