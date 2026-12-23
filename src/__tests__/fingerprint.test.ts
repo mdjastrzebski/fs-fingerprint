@@ -577,10 +577,11 @@ describe("calculateFingerprint", () => {
     { name: "no parent rule", gitIgnore: "", tracked: false },
     { name: "a tracked file", gitIgnore: "", tracked: true },
     { name: "a parent `dir/*` rule", gitIgnore: "venv/*", tracked: false },
+    { name: "a re-included `.gitignore`", gitIgnore: "", tracked: false, own: "*\n!.gitignore\n" },
   ])("includes all files of a directory that ignores itself, with $name", async (params) => {
     writePaths(["venv/x.js", "venv/lib/y.js", "src/file-1.txt"]);
     writeFile(".gitignore", params.gitIgnore);
-    writeFile("venv/.gitignore", "*\n");
+    writeFile("venv/.gitignore", params.own ?? "*\n");
     execSync("git init", { cwd: basePath });
     if (params.tracked) {
       execSync("git add -f venv/x.js", { cwd: basePath });

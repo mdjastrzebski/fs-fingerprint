@@ -75,8 +75,9 @@ export function getGitIgnoredPaths(
  * whole content is matched (`dir/*`) and directories that contain tracked files, but not
  * directories where only subdirectories are matched (`dir/*` with a trailing slash). The
  * repository root is never ignored. A `.gitignore` inside the directory counts only if it
- * ignores everything (`*`), as in Python virtualenvs and tool caches. An allowlist, where a
- * negated rule re-includes a subdirectory (`dir/*` with `!dir/sub/`), does not count.
+ * ignores everything (`*`), as in Python virtualenvs and tool caches, apart from placeholder
+ * files (`!.gitignore`). An allowlist, where a negated rule re-includes a subdirectory
+ * (`dir/*` with `!dir/sub/`), does not count.
  *
  * @param basePath - Directory to resolve paths against
  * @param dirs - Literal directory paths, with glob characters escaped
@@ -243,7 +244,9 @@ function checkIgnore(rootPath: string, gitPaths: readonly string[]): IgnoreMatch
 
 /**
  * Whether a `.gitignore` file ignores all content of its directory: it has a catch-all
- * pattern, such as `*` or `/**`, without a later negated pattern that can lift it.
+ * pattern, such as `*` or `/**`, without a later negated pattern that can lift it. Patterns
+ * that re-include only placeholder files, such as `!.gitignore`, do not count: they keep an
+ * otherwise empty directory in the repository.
  */
 function ignoresEverything(gitignorePath: string): boolean {
   const lines = readFileSync(gitignorePath, "utf8")
@@ -251,7 +254,12 @@ function ignoresEverything(gitignorePath: string): boolean {
     .split(/\r?\n/);
   const isCatchAll = (line: string) => /^\/?(?:\*\*\/)*\*+ *$/.test(line);
 
-  const lastDecisive = lines.filter((line) => isCatchAll(line) || line.startsWith("!")).at(-1);
+  const isPlaceholder = (line: string) =>
+    /^!\/?(?:\*\*\/)*\.(?:gitignore|gitkeep|keep) *$/.test(line);
+
+  const lastDecisive = lines
+    .filter((line) => isCatchAll(line) || (line.startsWith("!") && !isPlaceholder(line)))
+    .at(-1);
   return lastDecisive !== undefined && isCatchAll(lastDecisive);
 }
 

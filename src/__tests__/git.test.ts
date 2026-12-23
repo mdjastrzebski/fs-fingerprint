@@ -256,10 +256,13 @@ describe("filterGitIgnoredDirs", () => {
       anchored: "/*",
       globstar: "/**/*",
       "overridden-negation": "!*.js\n*\n*.log",
+      "keep-gitignore": "*\n!.gitignore",
+      "keep-placeholders": "*\r\n!/.gitignore \r\n!.gitkeep\r\n!**/.keep\r\n",
     };
     const notIgnored = {
       negation: "*\n!*.js",
-      "keep-gitignore": "*\n!.gitignore",
+      "keep-gitignore-and-sources": "*\n!.gitignore\n!*.js",
+      "keep-gitignore-and-subdir": "*\n!.gitignore\n!sub/",
       "only-dirs": "*/",
       extension: "*.log",
       commented: "#*",
