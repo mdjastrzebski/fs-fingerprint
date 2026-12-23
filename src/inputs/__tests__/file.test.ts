@@ -30,13 +30,6 @@ describe("calculateFileHash", () => {
     expect(hashSync).toEqual(hash);
   });
 
-  test("rejects trailing slash", async () => {
-    writeFile("file-1.txt", "Hello, world!");
-
-    await expect(calculateFileHash("file-1.txt/", baseConfig)).rejects.toThrow();
-    expect(() => calculateFileHashSync("file-1.txt/", baseConfig)).toThrow();
-  });
-
   test("handles null hash algorithm", async () => {
     writeFile("file-1.txt", "Hello, world!");
 

@@ -123,6 +123,15 @@ describe("calculateFingerprint", () => {
     expect(fingerprintSync).toEqual(fingerprint);
   });
 
+  test("ignores trailing slash in file patterns", async () => {
+    writePaths(["file-1.txt"]);
+
+    const options: FingerprintOptions = { files: ["file-1.txt/"] };
+    const fingerprint = await calculateFingerprint(basePath, options);
+    expect(fingerprint.files.map((file) => file.path)).toEqual(["file-1.txt"]);
+    expect(calculateFingerprintSync(basePath, options)).toEqual(fingerprint);
+  });
+
   test("supports content inputs", async () => {
     const options: FingerprintOptions = {
       contentInputs: [
