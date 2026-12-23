@@ -2,9 +2,9 @@
 
 ## Structural groups
 
-| Group      | Packages                          | Risk   | Notes                                               |
-| ---------- | --------------------------------- | ------ | --------------------------------------------------- |
-| TypeScript | `typescript`, `typescript-eslint` | medium | Check that the generated `dist/index.d.ts` is equal |
+| Group      | Packages     | Risk   | Notes                                               |
+| ---------- | ------------ | ------ | --------------------------------------------------- |
+| TypeScript | `typescript` | medium | Check that the generated `dist/index.d.ts` is equal |
 
 ## Maintenance
 
@@ -18,7 +18,7 @@ Default delivery is draft PRs.
 
 ## Caps
 
-| Package       | Cap   | Reason                                                                    | End condition                             |
-| ------------- | ----- | ------------------------------------------------------------------------- | ----------------------------------------- |
-| `typescript`  | `<7`  | `typescript-eslint` 8.77 supports only `typescript` `>=4.8.4 <6.1.0`      | `typescript-eslint` supports TypeScript 7 |
-| `@types/node` | `^24` | `engines.node` is `>=20`; newer types describe APIs that older Node lacks | `engines.node` is raised to `>=26`        |
+| Package       | Cap   | Reason                                                                    | End condition                               |
+| ------------- | ----- | ------------------------------------------------------------------------- | ------------------------------------------- |
+| `typescript`  | `<7`  | `tsup` 9 crashes on TypeScript 7 when it builds `dist/index.d.ts`         | `tsup` is replaced or supports TypeScript 7 |
+| `@types/node` | `^24` | `engines.node` is `>=20`; newer types describe APIs that older Node lacks | `engines.node` is raised to `>=26`          |
