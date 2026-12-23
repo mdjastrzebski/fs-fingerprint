@@ -62,3 +62,7 @@ ESLint uses flat config format. Notable rules:
 - `simple-import-sort` for import ordering
 - TypeScript inline type imports enforced
 - `.only` and `.skip` are forbidden in test files
+
+## Dependency updates
+
+See [`contributing/deps-update.md`](contributing/deps-update.md) for update groups, caps, and their end conditions.

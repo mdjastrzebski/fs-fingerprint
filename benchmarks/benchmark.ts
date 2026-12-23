@@ -216,7 +216,7 @@ function buildResults(bench: Bench): PerformanceResults {
     environment: getEnvironment(),
     benchmarks: bench.tasks
       .map((task) => {
-        if (task.result == null) {
+        if (task.result.state !== "completed") {
           return null;
         }
 
@@ -228,7 +228,7 @@ function buildResults(bench: Bench): PerformanceResults {
             min: task.result.latency.min,
             max: task.result.latency.max,
             p99: task.result.latency.p99,
-            samples: task.result.latency?.samples.length ?? 0,
+            samples: task.result.latency.samplesCount,
           },
           throughput: {
             p50: task.result.throughput.p50,
@@ -236,7 +236,7 @@ function buildResults(bench: Bench): PerformanceResults {
             min: task.result.throughput.min,
             max: task.result.throughput.max,
             p99: task.result.throughput.p99,
-            samples: task.result.throughput.samples.length ?? 0,
+            samples: task.result.throughput.samplesCount,
           },
           totalTime: task.result.totalTime,
         } as BenchmarkResult;
@@ -261,18 +261,21 @@ function savePerformanceResults(path: string, results: PerformanceResults) {
 }
 
 function buildResultsTable(bench: Bench): string[][] {
-  return bench.tasks
-    .filter((task) => task.result != null)
-    .map((task) => {
-      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-      const { latency, throughput } = task.result!;
-      return [
+  return bench.tasks.flatMap((task) => {
+    if (task.result.state !== "completed") {
+      return [];
+    }
+
+    const { latency, throughput } = task.result;
+    return [
+      [
         task.name,
         `${latency.p50?.toFixed(2)} \u00B1 ${latency.mad?.toFixed(2)}`,
         `${throughput.p50?.toFixed(2)} \u00B1 ${throughput.mad?.toFixed(2)}`,
-        `${latency.samples.length}`,
-      ];
-    });
+        `${latency.samplesCount}`,
+      ],
+    ];
+  });
 }
 
 function buildComparisonTable(
