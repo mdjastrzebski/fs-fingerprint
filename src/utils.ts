@@ -98,10 +98,10 @@ export function isNegatedPattern(pattern: string): boolean {
   return pattern.startsWith("!") && !pattern.startsWith("!(");
 }
 
-export interface PartitionedGitIgnores {
+export interface ExplicitFilesGroup {
   /** Literal `files` entries that are git-ignored or inside a git-ignored directory. */
   explicitFiles: string[];
-  /** Git ignores that still apply to `explicitFiles`. */
+  /** Git ignores that still apply to these `explicitFiles`. */
   remainingGitIgnores: string[];
 }
 
@@ -111,6 +111,9 @@ export interface PartitionedGitIgnores {
  * a git-ignored directory. Git lists its content separately for `dir/*` patterns
  * and for directories with tracked files.
  *
+ * Entries are split into groups, one glob each, so that the git ignores lifted for one entry
+ * do not include files inside another entry that keeps them. Usually there is only one group.
+ *
  * @param basePath - Directory that `files` and `gitIgnores` are relative to
  * @param filterIgnoredDirs - Returns the given directories that git ignores
  */
@@ -119,7 +122,7 @@ export function partitionGitIgnores(
   files: readonly string[] | undefined,
   gitIgnores: readonly string[],
   filterIgnoredDirs: (dirs: string[]) => string[],
-): PartitionedGitIgnores {
+): ExplicitFilesGroup[] {
   const literals = (files ?? [])
     .filter((pattern) => !isDynamicPattern(pattern))
     .map((pattern) => ({ pattern, path: toRelativePath(basePath, pattern) }));
@@ -130,23 +133,38 @@ export function partitionGitIgnores(
     .filter((path) => gitIgnores.some((ignore) => isNestedIgnore(ignore, path)));
   const ignoredDirs = new Set(dirsWithIgnores.length > 0 ? filterIgnoredDirs(dirsWithIgnores) : []);
 
-  const explicitFiles: string[] = [];
-  const bypassedIgnores = new Set<string>();
+  const groups: { explicitFiles: string[]; lifted: Set<string>; kept: Set<string> }[] = [];
   for (const { pattern, path } of literals) {
-    const liftedIgnores = gitIgnores.filter(
-      (ignore) =>
-        isPathInside(path, ignore) || (ignoredDirs.has(path) && isNestedIgnore(ignore, path)),
-    );
-    if (liftedIgnores.length > 0) {
-      explicitFiles.push(pattern);
-      liftedIgnores.forEach((ignore) => bypassedIgnores.add(ignore));
+    const lifted: string[] = [];
+    const kept: string[] = [];
+    for (const ignore of gitIgnores) {
+      const isNested = isNestedIgnore(ignore, path);
+      if (isPathInside(path, ignore) || (isNested && ignoredDirs.has(path))) {
+        lifted.push(ignore);
+      } else if (isNested) {
+        kept.push(ignore);
+      }
     }
+    if (lifted.length === 0) {
+      continue;
+    }
+
+    let group = groups.find(
+      (g) => !lifted.some((i) => g.kept.has(i)) && !kept.some((i) => g.lifted.has(i)),
+    );
+    if (!group) {
+      group = { explicitFiles: [], lifted: new Set(), kept: new Set() };
+      groups.push(group);
+    }
+    group.explicitFiles.push(pattern);
+    lifted.forEach((ignore) => group.lifted.add(ignore));
+    kept.forEach((ignore) => group.kept.add(ignore));
   }
 
-  return {
+  return groups.map(({ explicitFiles, lifted }) => ({
     explicitFiles,
-    remainingGitIgnores: gitIgnores.filter((ignore) => !bypassedIgnores.has(ignore)),
-  };
+    remainingGitIgnores: gitIgnores.filter((ignore) => !lifted.has(ignore)),
+  }));
 }
 
 /**

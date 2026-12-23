@@ -107,7 +107,7 @@ function assertBasePathDirectory(basePath: string, stats: Stats): void {
 }
 
 /**
- * Returns the globs to run. Literal `files` entries that git ignores get a second glob,
+ * Returns the globs to run. Literal `files` entries that git ignores get globs of their own,
  * so they are included without lifting the same git ignores for the other patterns.
  * If git ignores `basePath` itself, git ignores apply only to patterns that lead outside of it.
  * Negated `files` patterns apply to every glob.
@@ -117,19 +117,13 @@ function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputF
   const gitIgnores = options?.gitIgnore === false ? [] : getGitIgnores(basePath, files);
   const mainGlob = { files, ignores: [...gitIgnores, ...ignores] };
 
-  const { explicitFiles, remainingGitIgnores } = partitionGitIgnores(
-    basePath,
-    files,
-    gitIgnores,
-    (dirs) => filterIgnoredDirs(basePath, dirs),
-  );
-  const globs: GetInputFilesOptions[] = [mainGlob];
-  if (explicitFiles.length > 0) {
-    globs.push({
-      files: [...explicitFiles, ...(files?.filter(isNegatedPattern) ?? [])],
-      ignores: [...remainingGitIgnores, ...ignores],
-    });
-  }
+  const explicitGlobs = partitionGitIgnores(basePath, files, gitIgnores, (dirs) =>
+    filterIgnoredDirs(basePath, dirs),
+  ).map(({ explicitFiles, remainingGitIgnores }) => ({
+    files: [...explicitFiles, ...(files?.filter(isNegatedPattern) ?? [])],
+    ignores: [...remainingGitIgnores, ...ignores],
+  }));
+  const globs: GetInputFilesOptions[] = [mainGlob, ...explicitGlobs];
 
   if (gitIgnores.length === 0 || filterIgnoredDirs(basePath, ["."]).length === 0) {
     return globs;

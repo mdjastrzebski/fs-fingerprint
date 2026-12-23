@@ -257,10 +257,12 @@ describe("partitionGitIgnores", () => {
         gitIgnores,
         noIgnoredDirs,
       ),
-    ).toEqual({
-      explicitFiles: ["node_modules/pkg-a/", "./ios/Pods", ".env.local", "../../root/file.txt"],
-      remainingGitIgnores: ["dist/"],
-    });
+    ).toEqual([
+      {
+        explicitFiles: ["node_modules/pkg-a/", "./ios/Pods", ".env.local", "../../root/file.txt"],
+        remainingGitIgnores: ["dist/"],
+      },
+    ]);
   });
 
   test("skips glob patterns", () => {
@@ -271,10 +273,7 @@ describe("partitionGitIgnores", () => {
         gitIgnores,
         noIgnoredDirs,
       ),
-    ).toEqual({
-      explicitFiles: [],
-      remainingGitIgnores: gitIgnores,
-    });
+    ).toEqual([]);
   });
 
   test("skips literal paths that only contain git-ignored entries", () => {
@@ -285,17 +284,11 @@ describe("partitionGitIgnores", () => {
         gitIgnores,
         noIgnoredDirs,
       ),
-    ).toEqual({
-      explicitFiles: [],
-      remainingGitIgnores: gitIgnores,
-    });
+    ).toEqual([]);
   });
 
   test("handles no files", () => {
-    expect(partitionGitIgnores("/repo/pkg", undefined, gitIgnores, noIgnoredDirs)).toEqual({
-      explicitFiles: [],
-      remainingGitIgnores: gitIgnores,
-    });
+    expect(partitionGitIgnores("/repo/pkg", undefined, gitIgnores, noIgnoredDirs)).toEqual([]);
   });
 
   test("lifts nested git ignores only for git-ignored directories", () => {
@@ -307,11 +300,29 @@ describe("partitionGitIgnores", () => {
         checkedDirs.push(...dirs);
         return ["dist"];
       }),
-    ).toEqual({
-      explicitFiles: ["./dist/", "android"],
-      remainingGitIgnores: ["android/build/", "ios/Pods/"],
-    });
+    ).toEqual([
+      {
+        explicitFiles: ["./dist/", "android"],
+        remainingGitIgnores: ["android/build/", "ios/Pods/"],
+      },
+    ]);
     expect(checkedDirs).toEqual(["dist", "android"]);
+  });
+
+  test("separates paths that keep a git ignore which another path lifts", () => {
+    const nestedIgnores = ["android/", "android/build/", "node_modules/"];
+    const files = ["android/", "android/build/keep.txt", "node_modules/a/", "node_modules/b/"];
+
+    expect(partitionGitIgnores("/repo/pkg", files, nestedIgnores, noIgnoredDirs)).toEqual([
+      {
+        explicitFiles: ["android/", "node_modules/a/", "node_modules/b/"],
+        remainingGitIgnores: ["android/build/"],
+      },
+      {
+        explicitFiles: ["android/build/keep.txt"],
+        remainingGitIgnores: ["node_modules/"],
+      },
+    ]);
   });
 
   test("compares absolute paths and `../` paths relative to basePath", () => {
@@ -319,15 +330,19 @@ describe("partitionGitIgnores", () => {
     const repo = path.resolve("/repo").split(path.sep).join("/");
     const files = [`${repo}/pkg/.env.local`, "../pkg/dist/", "./../../repo/root/file.txt"];
 
-    expect(partitionGitIgnores(`${repo}/pkg/`, files, gitIgnores, noIgnoredDirs)).toEqual({
-      explicitFiles: [`${repo}/pkg/.env.local`, "../pkg/dist/"],
-      remainingGitIgnores: ["../../root/", "ios/Pods/", "node_modules/"],
-    });
+    expect(partitionGitIgnores(`${repo}/pkg/`, files, gitIgnores, noIgnoredDirs)).toEqual([
+      {
+        explicitFiles: [`${repo}/pkg/.env.local`, "../pkg/dist/"],
+        remainingGitIgnores: ["../../root/", "ios/Pods/", "node_modules/"],
+      },
+    ]);
     expect(
       partitionGitIgnores(`${repo}/a/pkg`, [`${repo}/root/file.txt`], gitIgnores, noIgnoredDirs),
-    ).toEqual({
-      explicitFiles: [`${repo}/root/file.txt`],
-      remainingGitIgnores: [".env.local", "dist/", "ios/Pods/", "node_modules/"],
-    });
+    ).toEqual([
+      {
+        explicitFiles: [`${repo}/root/file.txt`],
+        remainingGitIgnores: [".env.local", "dist/", "ios/Pods/", "node_modules/"],
+      },
+    ]);
   });
 });

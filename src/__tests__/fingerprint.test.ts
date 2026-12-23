@@ -511,6 +511,26 @@ describe("calculateFingerprint", () => {
   });
 
   test.each([
+    { name: "only git-ignored files", regularFiles: [] },
+    { name: "a regular file", regularFiles: ["android/main.txt"] },
+  ])("lifts git ignores only for the listed paths in a directory with $name", async (params) => {
+    writePaths(["android/build/keep.txt", "android/build/x.txt", ...params.regularFiles]);
+    writeFile(".gitignore", "android/build");
+    execSync("git init", { cwd: basePath });
+
+    const options: FingerprintOptions = { files: ["android/", "android/build/keep.txt"] };
+
+    const fingerprint = await calculateFingerprint(basePath, options);
+    expect(fingerprint.files.map((file) => file.path)).toEqual([
+      "android/build/keep.txt",
+      ...params.regularFiles,
+    ]);
+
+    const fingerprintSync = calculateFingerprintSync(basePath, options);
+    expect(fingerprintSync).toEqual(fingerprint);
+  });
+
+  test.each([
     { name: "of its own", gitIgnore: "" },
     { name: "of its own and a negated parent rule", gitIgnore: "cov*\n!cov/" },
   ])("keeps git ignores in an explicitly listed directory with rules $name", async (params) => {
