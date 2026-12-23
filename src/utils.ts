@@ -162,9 +162,12 @@ function toRelativePath(basePath: string, path: string): string {
   return nodePath.posix.relative(base, absolutePath);
 }
 
-/** Whether `path` equals the ignored file, or is the ignored directory (`dir/`) or inside it. */
+/**
+ * Whether `path` is the ignored entry or inside it. Git lists a symlink to a directory
+ * without a trailing slash, so an ignore without one can also contain paths.
+ */
 function isPathInside(path: string, ignore: string): boolean {
-  return ignore.endsWith("/") ? `${path}/`.startsWith(ignore) : path === ignore;
+  return `${path}/`.startsWith(ignore.endsWith("/") ? ignore : `${ignore}/`);
 }
 
 /** Whether `ignore` is strictly inside the `dir` directory. */

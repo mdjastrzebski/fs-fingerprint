@@ -787,6 +787,26 @@ describe("calculateFingerprint", () => {
     ]);
   });
 
+  test("includes explicitly listed files inside a git-ignored symlink", async () => {
+    writePaths(["repo/a.txt", "shared/pkg-a/index.js", "shared/pkg-b/index.js"]);
+    writeFile("repo/.gitignore", "node_modules");
+    const repoPath = path.join(basePath, "repo");
+    execSync("git init", { cwd: repoPath });
+    fs.symlinkSync(path.join(basePath, "shared"), path.join(repoPath, "node_modules"), "junction");
+
+    const options: FingerprintOptions = { files: ["**", "node_modules/pkg-a/"] };
+
+    const fingerprint = await calculateFingerprint(repoPath, options);
+    expect(fingerprint.files.map((file) => file.path)).toEqual([
+      ".gitignore",
+      "a.txt",
+      "node_modules/pkg-a/index.js",
+    ]);
+
+    const fingerprintSync = calculateFingerprintSync(repoPath, options);
+    expect(fingerprintSync).toEqual(fingerprint);
+  });
+
   test("follows symlinks", async () => {
     writePaths(["file1.txt", "dir-1/"]);
     fs.symlinkSync(
