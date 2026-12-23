@@ -41,4 +41,6 @@ jobs:
         run: bun run test
 
       - name: Test on Bun
+        # Also run when the tests fail on Node
+        if: ${{ !cancelled() }}
         run: bun run test:bun
