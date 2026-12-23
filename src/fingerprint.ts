@@ -1,7 +1,7 @@
 import { type Stats, statSync } from "node:fs";
 import { stat } from "node:fs/promises";
 
-import { filterGitIgnoredDirs, getGitIgnoredPaths, isGitIgnoredDir } from "./git.js";
+import { filterGitIgnoredDirs, getGitIgnoredPaths } from "./git.js";
 import { calculateContentHash } from "./inputs/content.js";
 import { calculateFileHash, calculateFileHashSync } from "./inputs/file.js";
 import type { Config, Fingerprint, FingerprintOptions } from "./types.js";
@@ -125,7 +125,7 @@ function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputF
     globs.push({ files: explicitFiles, ignores: [...remainingGitIgnores, ...ignores] });
   }
 
-  if (gitIgnores.length === 0 || !isGitIgnoredDirSafe(basePath)) {
+  if (gitIgnores.length === 0 || filterGitIgnoredDirsSafe(basePath, ["."]).length === 0) {
     return globs;
   }
 
@@ -150,16 +150,7 @@ function filterGitIgnoredDirsSafe(basePath: string, dirs: readonly string[]): st
   try {
     return filterGitIgnoredDirs(basePath, dirs);
   } catch {
-    // Silently keep the nested git ignores, same as for other git errors
-    return [];
-  }
-}
-
-function isGitIgnoredDirSafe(dirPath: string): boolean {
-  try {
-    return isGitIgnoredDir(dirPath);
-  } catch {
     // Silently keep the git ignores, same as for other git errors
-    return false;
+    return [];
   }
 }

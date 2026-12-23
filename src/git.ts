@@ -43,27 +43,58 @@ export function getGitIgnoredPaths(
 
 /**
  * Returns the given directories that git ignore rules cover, including directories whose
- * whole content is matched (`dir/*`) and directories that contain tracked files.
+ * whole content is matched (`dir/*`) and directories that contain tracked files. The
+ * repository root is never ignored, and neither is a directory that only has ignore rules
+ * of its own.
  *
  * @param basePath - Directory to resolve paths against
  * @param dirs - Literal directory paths, with glob characters escaped
  */
 export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]): string[] {
-  // The trailing slash makes git match `dir/*` patterns against the directory itself
-  const dirsByGitPath = new Map(dirs.map((dir) => [`${unescapePath(dir)}/`, dir]));
-
   try {
-    // `--no-index` applies the ignore rules even if the directory contains tracked files
-    const output = execFileSync("git", ["check-ignore", "--no-index", "--stdin", "-z"], {
-      cwd: basePath,
-      encoding: "utf8",
-      input: [...dirsByGitPath.keys()].join("\0"),
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    const [rootPath = "", prefix = ""] = execFileSync(
+      "git",
+      ["rev-parse", "--show-toplevel", "--show-prefix"],
+      { cwd: basePath, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    ).split("\n");
 
-    return output.split("\0").flatMap((gitPath) => dirsByGitPath.get(gitPath) ?? []);
+    // Paths relative to the repository root, like the rule sources that git reports.
+    // The trailing slash makes git match `dir/*` patterns against the directory itself.
+    const dirsByGitPath = new Map(
+      dirs.map((dir) => [nodePath.posix.join(prefix, unescapePath(dir), "/"), dir]),
+    );
+    dirsByGitPath.delete("./");
+    if (dirsByGitPath.size === 0) {
+      return [];
+    }
+
+    // `--no-index` applies the ignore rules even if the directory contains tracked files
+    const output = execFileSync(
+      "git",
+      ["check-ignore", "--no-index", "--verbose", "--stdin", "-z"],
+      {
+        cwd: rootPath,
+        encoding: "utf8",
+        input: [...dirsByGitPath.keys()].join("\0"),
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    ).split("\0");
+
+    // Each match is the source file, line number, pattern, and path of the rule
+    const ignoredDirs: string[] = [];
+    for (let i = 0; i + 3 < output.length; i += 4) {
+      const [source = "", , pattern = "", gitPath = ""] = output.slice(i, i + 4);
+      const dir = dirsByGitPath.get(gitPath);
+      // `--verbose` also reports negated patterns. A `.gitignore` inside the directory can
+      // match its empty child name, but git does not apply it to the directory itself.
+      if (dir !== undefined && !pattern.startsWith("!") && !source.startsWith(gitPath)) {
+        ignoredDirs.push(dir);
+      }
+    }
+
+    return ignoredDirs;
   } catch (error) {
-    // Exit code 1 means that none of the paths are ignored
+    // Exit code 1 means that no pattern matches
     if ((error as { status?: number | null } | undefined)?.status === 1) {
       return [];
     }
@@ -72,42 +103,6 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
     throw new Error(`Failed to check git ignored directories.\n\n${message}`, {
       cause: error,
     });
-  }
-}
-
-/**
- * Whether git ignore rules cover the `dirPath` directory itself, including `dir/*` patterns
- * and directories that contain tracked files. The repository root is never ignored, and
- * neither is a directory that only has ignore rules of its own.
- */
-export function isGitIgnoredDir(dirPath: string): boolean {
-  const [rootPath = "", prefix = ""] = execFileSync(
-    "git",
-    ["rev-parse", "--show-toplevel", "--show-prefix"],
-    { cwd: dirPath, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-  ).split("\n");
-  if (prefix === "") {
-    return false;
-  }
-
-  try {
-    // Outputs the source file, line number, pattern, and path of the matching rule
-    const [source = "", , pattern = ""] = execFileSync(
-      "git",
-      ["check-ignore", "--no-index", "--verbose", "--stdin", "-z"],
-      { cwd: rootPath, encoding: "utf8", input: prefix, stdio: ["pipe", "pipe", "pipe"] },
-    ).split("\0");
-
-    // `--verbose` also reports negated patterns. A `.gitignore` inside the directory can
-    // match its empty child name, but git does not apply it to the directory itself.
-    return !pattern.startsWith("!") && !source.startsWith(prefix);
-  } catch (error) {
-    // Exit code 1 means that no pattern matches
-    if ((error as { status?: number | null } | undefined)?.status === 1) {
-      return false;
-    }
-
-    throw error;
   }
 }
 

@@ -510,6 +510,25 @@ describe("calculateFingerprint", () => {
     expect(fingerprintSync).toEqual(fingerprint);
   });
 
+  test.each([
+    { name: "of its own", gitIgnore: "" },
+    { name: "of its own and a negated parent rule", gitIgnore: "cov*\n!cov/" },
+  ])("keeps git ignores in an explicitly listed directory with rules $name", async (params) => {
+    writePaths(["cov/secret.env", "cov/a.js", "cov/sub/secret.env", "cov/sub/b.js"]);
+    writeFile(".gitignore", params.gitIgnore);
+    writeFile("cov/.gitignore", "*\n!*.js\n!sub/");
+    writeFile("cov/sub/.gitignore", "*\n!*.js");
+    execSync("git init", { cwd: basePath });
+
+    const options: FingerprintOptions = { files: ["cov"] };
+
+    const fingerprint = await calculateFingerprint(basePath, options);
+    expect(fingerprint.files.map((file) => file.path)).toEqual(["cov/a.js", "cov/sub/b.js"]);
+
+    const fingerprintSync = calculateFingerprintSync(basePath, options);
+    expect(fingerprintSync).toEqual(fingerprint);
+  });
+
   test('includes git-ignored files listed explicitly outside of "basePath"', async () => {
     writePaths(["pkg/a/file-1.txt", "node_modules/pkg-a/index.js", "node_modules/pkg-b/index.js"]);
     writeFile(".gitignore", "node_modules");

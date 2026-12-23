@@ -147,6 +147,21 @@ describe("filterGitIgnoredDirs", () => {
     expect(filterGitIgnoredDirs(basePath, ["d", "e"])).toEqual([]);
   });
 
+  test("applies only parent rules, to directories anywhere in the repository", () => {
+    writePaths(["pkg/src/1.txt", "own/2.txt", "cov/sub/3.txt", "x[1]/4.txt"]);
+    writeFile(".gitignore", "x\\[1\\]/");
+    writeFile("own/.gitignore", "*\n!*.js");
+    writeFile("cov/.gitignore", "*\n!*.js");
+    execSync("git init", { cwd: basePath });
+
+    const dirs = [".", "..", "../../own", "../../cov", "../../cov/sub", "../../x\\[1\\]"];
+    expect(filterGitIgnoredDirs(path.join(basePath, "pkg/src"), dirs)).toEqual([
+      "../../cov/sub",
+      "../../x\\[1\\]",
+    ]);
+    expect(filterGitIgnoredDirs(basePath, ["."])).toEqual([]);
+  });
+
   test("throws when not in a git repo", () => {
     writePaths(["a/1.txt"]);
 
