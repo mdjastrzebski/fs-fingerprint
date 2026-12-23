@@ -8,7 +8,7 @@
     "builtin": true,
     "node": true
   },
-  "ignorePatterns": ["dist/", "benchmarks/repos/"],
+  "ignorePatterns": ["dist/", "benchmarks/repos/", "refs/"],
   "rules": {
     "constructor-super": "error",
     "for-direction": "error",

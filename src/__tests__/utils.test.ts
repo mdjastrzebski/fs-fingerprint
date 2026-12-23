@@ -1,8 +1,16 @@
+import * as path from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { createRootDir } from "../../test-utils/fs.js";
 import type { ContentHash, FileHash } from "../types.js";
-import { getInputFiles, getInputFilesSync, hashData, mergeHashes } from "../utils.js";
+import {
+  getInputFiles,
+  getInputFilesSync,
+  hashData,
+  mergeHashes,
+  mergePaths,
+  partitionGitIgnores,
+} from "../utils.js";
 
 const baseConfig = {
   basePath: "not-used",
@@ -117,6 +125,94 @@ describe("getFilesToHash", () => {
   });
 });
 
+describe("getFilesToHash dotfiles", () => {
+  const PATHS_DOT = [".env", ".github/workflows/ci.yml", "dir/.eslintrc", "dir/.hidden/file.ts"];
+
+  test("includes dotfiles and dot-directories at any depth", async () => {
+    writePaths([...PATHS_TXT, ...PATHS_DOT]);
+
+    const result = await getInputFiles(basePath, {});
+    expect(result).toEqual([...PATHS_TXT, ...PATHS_DOT].sort());
+
+    const resultSync = getInputFilesSync(basePath, {});
+    expect(resultSync).toEqual(result);
+  });
+
+  test("includes dotfiles when expanding a directory pattern", async () => {
+    writePaths([...PATHS_TXT, ...PATHS_DOT]);
+
+    const result = await getInputFiles(basePath, { files: ["dir"] });
+    expect(result).toEqual([
+      "dir/.eslintrc",
+      "dir/.hidden/file.ts",
+      "dir/file2.txt",
+      "dir/subdir/file3.txt",
+    ]);
+
+    const resultSync = getInputFilesSync(basePath, { files: ["dir"] });
+    expect(resultSync).toEqual(result);
+  });
+
+  test("excludes dotfiles matched by ignores", async () => {
+    writePaths([...PATHS_TXT, ...PATHS_DOT]);
+
+    const result = await getInputFiles(basePath, { ignores: ["**/.*"] });
+    expect(result).toEqual(PATHS_TXT);
+
+    const resultSync = getInputFilesSync(basePath, { ignores: ["**/.*"] });
+    expect(resultSync).toEqual(result);
+  });
+
+  test("excludes .git directories and files at any depth", async () => {
+    writePaths([
+      ...PATHS_TXT,
+      ".git/HEAD",
+      ".git/objects/ab/cdef",
+      "dir/submodule/.git",
+      "dir/nested-repo/.git/HEAD",
+      ".gitignore",
+    ]);
+
+    const result = await getInputFiles(basePath, {});
+    expect(result).toEqual([...PATHS_TXT, ".gitignore"].sort());
+
+    const resultSync = getInputFilesSync(basePath, {});
+    expect(resultSync).toEqual(result);
+  });
+
+  test("excludes .git directories when files are outside basePath", async () => {
+    writePaths(["project/file.txt", "other/file.txt", "other/.env", "other/.git/HEAD"]);
+    const projectPath = `${basePath}/project`;
+
+    const result = await getInputFiles(projectPath, { files: ["../other", "**"] });
+    expect(result).toEqual(["../other/.env", "../other/file.txt", "file.txt"]);
+
+    const resultSync = getInputFilesSync(projectPath, { files: ["../other", "**"] });
+    expect(resultSync).toEqual(result);
+  });
+
+  test("excludes OS metadata files at any depth", async () => {
+    writePaths([...PATHS_TXT, ".DS_Store", "dir/.DS_Store", "Thumbs.db", "dir/subdir/Thumbs.db"]);
+
+    const result = await getInputFiles(basePath, {});
+    expect(result).toEqual(PATHS_TXT);
+
+    const resultSync = getInputFilesSync(basePath, {});
+    expect(resultSync).toEqual(result);
+  });
+
+  test("excludes OS metadata files when files are outside basePath", async () => {
+    writePaths(["project/file.txt", "other/file.txt", "other/.DS_Store", "other/dir/Thumbs.db"]);
+    const projectPath = `${basePath}/project`;
+
+    const result = await getInputFiles(projectPath, { files: ["../other", "**"] });
+    expect(result).toEqual(["../other/file.txt", "file.txt"]);
+
+    const resultSync = getInputFilesSync(projectPath, { files: ["../other", "**"] });
+    expect(resultSync).toEqual(result);
+  });
+});
+
 describe("mergeHashes", () => {
   test("supports basic case", () => {
     const files: FileHash[] = [
@@ -135,5 +231,118 @@ describe("mergeHashes", () => {
       files,
       content,
     });
+  });
+});
+
+describe("mergePaths", () => {
+  test("merges, de-duplicates and sorts paths", () => {
+    expect(
+      mergePaths([
+        ["b", "d"],
+        ["a", "b", "c"],
+      ]),
+    ).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("partitionGitIgnores", () => {
+  const gitIgnores = ["../../root/", ".env.local", "dist/", "ios/Pods/", "node_modules/"];
+  const noIgnoredDirs = () => [];
+
+  test("picks literal paths equal to or inside git-ignored entries", () => {
+    expect(
+      partitionGitIgnores(
+        "/repo/pkg",
+        ["node_modules/pkg-a/", "./ios/Pods", ".env.local", "../../root/file.txt"],
+        gitIgnores,
+        noIgnoredDirs,
+      ),
+    ).toEqual([
+      {
+        explicitFiles: ["node_modules/pkg-a/", "./ios/Pods", ".env.local", "../../root/file.txt"],
+        remainingGitIgnores: ["dist/"],
+      },
+    ]);
+  });
+
+  test("skips glob patterns", () => {
+    expect(
+      partitionGitIgnores(
+        "/repo/pkg",
+        ["**", "node_modules/*-a/", "dist/**"],
+        gitIgnores,
+        noIgnoredDirs,
+      ),
+    ).toEqual([]);
+  });
+
+  test("skips literal paths that only contain git-ignored entries", () => {
+    expect(
+      partitionGitIgnores(
+        "/repo/pkg",
+        ["ios/", "node_modules-extra/file.txt"],
+        gitIgnores,
+        noIgnoredDirs,
+      ),
+    ).toEqual([]);
+  });
+
+  test("handles no files", () => {
+    expect(partitionGitIgnores("/repo/pkg", undefined, gitIgnores, noIgnoredDirs)).toEqual([]);
+  });
+
+  test("lifts nested git ignores only for git-ignored directories", () => {
+    const nestedIgnores = ["android/", "android/build/", "dist/sub/", "dist/x.js", "ios/Pods/"];
+    const checkedDirs: string[] = [];
+
+    expect(
+      partitionGitIgnores("/repo/pkg", ["./dist/", "android", "src/"], nestedIgnores, (dirs) => {
+        checkedDirs.push(...dirs);
+        return ["dist"];
+      }),
+    ).toEqual([
+      {
+        explicitFiles: ["./dist/", "android"],
+        remainingGitIgnores: ["android/build/", "ios/Pods/"],
+      },
+    ]);
+    expect(checkedDirs).toEqual(["dist", "android"]);
+  });
+
+  test("separates paths that keep a git ignore which another path lifts", () => {
+    const nestedIgnores = ["android/", "android/build/", "node_modules/"];
+    const files = ["android/", "android/build/keep.txt", "node_modules/a/", "node_modules/b/"];
+
+    expect(partitionGitIgnores("/repo/pkg", files, nestedIgnores, noIgnoredDirs)).toEqual([
+      {
+        explicitFiles: ["android/", "node_modules/a/", "node_modules/b/"],
+        remainingGitIgnores: ["android/build/"],
+      },
+      {
+        explicitFiles: ["android/build/keep.txt"],
+        remainingGitIgnores: ["node_modules/"],
+      },
+    ]);
+  });
+
+  test("compares absolute paths and `../` paths relative to basePath", () => {
+    // Starts with a drive letter on Windows
+    const repo = path.resolve("/repo").split(path.sep).join("/");
+    const files = [`${repo}/pkg/.env.local`, "../pkg/dist/", "./../../repo/root/file.txt"];
+
+    expect(partitionGitIgnores(`${repo}/pkg/`, files, gitIgnores, noIgnoredDirs)).toEqual([
+      {
+        explicitFiles: [`${repo}/pkg/.env.local`, "../pkg/dist/"],
+        remainingGitIgnores: ["../../root/", "ios/Pods/", "node_modules/"],
+      },
+    ]);
+    expect(
+      partitionGitIgnores(`${repo}/a/pkg`, [`${repo}/root/file.txt`], gitIgnores, noIgnoredDirs),
+    ).toEqual([
+      {
+        explicitFiles: [`${repo}/root/file.txt`],
+        remainingGitIgnores: [".env.local", "dist/", "ios/Pods/", "node_modules/"],
+      },
+    ]);
   });
 });

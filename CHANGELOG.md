@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `calculateFingerprint` and `calculateFingerprintSync` now throw when `basePath` is empty, doesn't exist, isn't a directory, or can't be accessed. Previously these cases silently returned an empty fingerprint (or, for `""`, fingerprinted the current directory), which could hide a mistyped path. If you fingerprint a directory that may not exist yet, check for it before calling. ([#41](https://github.com/mdjastrzebski/fs-fingerprint/issues/41))
 
+- Dotfiles and dot-directories (e.g. `.env`, `.github/`) are now matched like any other path. `.git`, `.DS_Store` and `Thumbs.db` are always excluded. Fingerprints of directories that contain any of these files will change. To leave out dotfiles, add `"**/.*"` to `ignores`.
+
+- `gitIgnore` now defaults to `true`, so git-ignored paths (e.g. `node_modules/.cache`, `.turbo`, `.next`) are excluded unless you pass `gitIgnore: false`. Literal (non-glob) paths in `files`, such as `node_modules/react-native/`, are still included even when git ignores them. Outside a git repo, or when `git` is not installed, nothing changes. Other git errors, such as "detected dubious ownership" or a broken repository, are no longer ignored: `calculateFingerprint` and `calculateFingerprintSync` now throw, so that a failing git does not silently change the hash. Fix the git setup, or pass `gitIgnore: false`. Fingerprints of git repos with ignored files inside the matched paths will change.
+
+- `gitIgnore` and `getGitIgnoredPaths` now use only the `.gitignore` files of the repository. Personal excludes (`core.excludesFile` and `.git/info/exclude`) are no longer applied, so that the same files give the same hash on every machine.
+
 - Public types are now exported by name. The internal `Config` type is no longer exported. ([#41](https://github.com/mdjastrzebski/fs-fingerprint/issues/41))
 
 ### ✨ Features
