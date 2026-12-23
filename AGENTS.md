@@ -11,7 +11,7 @@ bun test --coverage         # Run tests with coverage
 bun test src/__tests__/fingerprint.test.ts  # Run a single test file
 bun run build               # Build (clean + tsup)
 bun run typecheck            # TypeScript type checking
-bun run lint                 # ESLint
+bun run lint                 # oxlint
 bun run format:check         # Check formatting and import order (oxfmt)
 bun run format               # Auto-format and sort imports (oxfmt)
 bun run validate             # Full validation (typecheck + lint + test + format)
@@ -57,7 +57,7 @@ Tests use Bun's built-in test runner. Test files live in `__tests__/` directorie
 
 ## Linting
 
-ESLint uses flat config format. Notable rules:
+Oxlint is configured in `.oxlintrc.json`. Notable rules:
 
 - TypeScript inline type imports enforced
 - `.only` and `.skip` are forbidden in test files
