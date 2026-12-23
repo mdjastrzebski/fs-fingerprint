@@ -9,7 +9,7 @@ bun test                    # Run tests (watch mode)
 bun test --no-watch         # Run tests once
 bun test --coverage         # Run tests with coverage
 bun test src/__tests__/fingerprint.test.ts  # Run a single test file
-bun run build               # Build (clean + tsup)
+bun run build               # Build (clean + tsdown)
 bun run typecheck            # TypeScript type checking
 bun run lint                 # oxlint
 bun run format:check         # Check formatting and import order (oxfmt)
@@ -20,7 +20,7 @@ bun run bench                # Run benchmarks
 
 ## Architecture
 
-**fs-fingerprint** is an ESM-only TypeScript library that generates deterministic fingerprint hashes from filesystem state and arbitrary content inputs. It uses Bun as its runtime/test runner and tsup for bundling.
+**fs-fingerprint** is an ESM-only TypeScript library that generates deterministic fingerprint hashes from filesystem state and arbitrary content inputs. It uses Bun as its runtime/test runner and tsdown for bundling.
 
 ### Core Flow
 
