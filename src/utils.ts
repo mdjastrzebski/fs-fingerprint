@@ -195,7 +195,7 @@ function getAlwaysIgnores(basePath: string, files: readonly string[]): string[] 
 }
 
 /** Returns the `../` segments that lead from `basePath` to `pattern`, such as `../../`. */
-function getParentPrefix(basePath: string, pattern: string): string {
+export function getParentPrefix(basePath: string, pattern: string): string {
   return /^(?:\.\.\/)*/.exec(`${toRelativePath(basePath, pattern)}/`)?.[0] ?? "";
 }
 

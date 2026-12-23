@@ -9,6 +9,7 @@ import {
   getInputFiles,
   type GetInputFilesOptions,
   getInputFilesSync,
+  getParentPrefix,
   mergeHashes,
   mergePaths,
   partitionGitIgnores,
@@ -126,7 +127,8 @@ function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputF
 }
 
 function getGitIgnoresSafe(basePath: string, files?: readonly string[]): string[] {
-  const hasOutsidePaths = files?.some((pattern) => pattern.startsWith("..")) ?? false;
+  const hasOutsidePaths =
+    files?.some((pattern) => getParentPrefix(basePath, pattern) !== "") ?? false;
   try {
     return getGitIgnoredPaths(basePath, { entireRepo: hasOutsidePaths });
   } catch {
