@@ -529,6 +529,41 @@ describe("calculateFingerprint", () => {
     expect(fingerprintSync).toEqual(fingerprint);
   });
 
+  test.each([
+    { name: "no parent rule", gitIgnore: "", tracked: false },
+    { name: "a tracked file", gitIgnore: "", tracked: true },
+    { name: "a parent `dir/*` rule", gitIgnore: "venv/*", tracked: false },
+  ])("includes all files of a directory that ignores itself, with $name", async (params) => {
+    writePaths(["venv/x.js", "venv/lib/y.js", "src/file-1.txt"]);
+    writeFile(".gitignore", params.gitIgnore);
+    writeFile("venv/.gitignore", "*\n");
+    execSync("git init", { cwd: basePath });
+    if (params.tracked) {
+      execSync("git add -f venv/x.js", { cwd: basePath });
+    }
+
+    const cases = [
+      { dirPath: ".", files: ["venv/"], prefix: "venv/" },
+      { dirPath: "src", files: ["../venv"], prefix: "../venv/" },
+      { dirPath: "venv", files: undefined, prefix: "" },
+    ];
+    for (const { dirPath, files, prefix } of cases) {
+      const cwd = path.join(basePath, dirPath);
+
+      const fingerprint = await calculateFingerprint(cwd, { files });
+      expect(fingerprint.files.map((file) => file.path)).toEqual(
+        [".gitignore", "lib/y.js", "x.js"].map((filePath) => `${prefix}${filePath}`),
+      );
+
+      const fingerprintSync = calculateFingerprintSync(cwd, { files });
+      expect(fingerprintSync).toEqual(fingerprint);
+    }
+
+    // Glob patterns still do not match it
+    const globFingerprint = await calculateFingerprint(basePath, { files: ["**/y.js"] });
+    expect(globFingerprint.files).toEqual([]);
+  });
+
   test('includes git-ignored files listed explicitly outside of "basePath"', async () => {
     writePaths(["pkg/a/file-1.txt", "node_modules/pkg-a/index.js", "node_modules/pkg-b/index.js"]);
     writeFile(".gitignore", "node_modules");

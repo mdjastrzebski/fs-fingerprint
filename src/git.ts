@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import * as nodePath from "node:path";
 import { escapePath } from "tinyglobby";
 
@@ -64,8 +64,8 @@ export function getGitIgnoredPaths(
 /**
  * Returns the given directories that git ignore rules cover, including directories whose
  * whole content is matched (`dir/*`) and directories that contain tracked files. The
- * repository root is never ignored, and neither is a directory that only has ignore rules
- * of its own.
+ * repository root is never ignored. A `.gitignore` inside the directory counts only if it
+ * ignores everything (`*`), as in Python virtualenvs and tool caches.
  *
  * @param basePath - Directory to resolve paths against
  * @param dirs - Literal directory paths, with glob characters escaped
@@ -115,12 +115,12 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
       const [source = "", , pattern = "", gitPath = ""] = output.slice(i, i + 4);
       const dir = dirsByGitPath.get(gitPath);
       // `--verbose` also reports negated patterns. A `.gitignore` inside the directory can
-      // match its empty child name, but git does not apply it to the directory itself.
+      // match its empty child name, even if it does not ignore all of the content.
       if (
         dir !== undefined &&
         !pattern.startsWith("!") &&
         isRepoGitignore(source) &&
-        !source.startsWith(gitPath)
+        (!source.startsWith(gitPath) || ignoresEverything(nodePath.join(rootPath, source)))
       ) {
         ignoredDirs.push(dir);
       }
@@ -143,6 +143,20 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
 /** Whether a rule source is a `.gitignore` in the repository, and not a personal exclude file. */
 function isRepoGitignore(source: string): boolean {
   return !nodePath.isAbsolute(source) && nodePath.posix.basename(source) === ".gitignore";
+}
+
+/**
+ * Whether a `.gitignore` file ignores all content of its directory: it has a catch-all
+ * pattern, such as `*` or `/**`, without a later negated pattern that can lift it.
+ */
+function ignoresEverything(gitignorePath: string): boolean {
+  const lines = readFileSync(gitignorePath, "utf8")
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/);
+  const isCatchAll = (line: string) => /^\/?(?:\*\*\/)*\*+ *$/.test(line);
+
+  const lastDecisive = lines.filter((line) => isCatchAll(line) || line.startsWith("!")).at(-1);
+  return lastDecisive !== undefined && isCatchAll(lastDecisive);
 }
 
 /**

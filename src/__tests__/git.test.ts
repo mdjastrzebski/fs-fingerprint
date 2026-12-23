@@ -219,6 +219,33 @@ describe("filterGitIgnoredDirs", () => {
     expect(filterGitIgnoredDirs(basePath, ["."])).toEqual([]);
   });
 
+  test("applies rules of the directory itself only if they ignore everything", () => {
+    const ignored = {
+      star: "*\n",
+      comments: "\uFEFF# Created by a tool\r\n\r\n* \r\n",
+      anchored: "/*",
+      globstar: "/**/*",
+      "overridden-negation": "!*.js\n*\n*.log",
+    };
+    const notIgnored = {
+      negation: "*\n!*.js",
+      "keep-gitignore": "*\n!.gitignore",
+      "only-dirs": "*/",
+      extension: "*.log",
+      commented: "#*",
+    };
+    for (const [dir, gitIgnore] of Object.entries({ ...ignored, ...notIgnored })) {
+      writePaths([`${dir}/x.js`]);
+      writeFile(`${dir}/.gitignore`, gitIgnore);
+    }
+    // The rules of the directory take precedence over a parent `dir/*` rule
+    writeFile(".gitignore", "star/*");
+    execSync("git init", { cwd: basePath });
+
+    const dirs = [...Object.keys(ignored), ...Object.keys(notIgnored)];
+    expect(filterGitIgnoredDirs(basePath, dirs)).toEqual(Object.keys(ignored));
+  });
+
   test("follows `../` through the parents of a symlinked directory as written", () => {
     writePaths(["repo/a/b/pkg/1.txt", "repo/c/2.txt", "repo/a/b/c/3.txt"]);
     writeFile("repo/.gitignore", "/c/");
