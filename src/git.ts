@@ -76,7 +76,7 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
 }
 
 /** Reverts `escapePath` from tinyglobby. */
-function unescapePath(path: string): string {
+export function unescapePath(path: string): string {
   return path.replace(/\\(?=[()[\]{}!*+?@|])/g, "");
 }
 

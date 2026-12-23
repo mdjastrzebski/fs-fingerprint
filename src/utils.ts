@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import * as nodePath from "node:path";
-import { glob, globSync, isDynamicPattern } from "tinyglobby";
+import { escapePath, glob, globSync, isDynamicPattern } from "tinyglobby";
 
 import { DEFAULT_HASH_ALGORITHM, NULL_HASH } from "./constants.js";
+import { unescapePath } from "./git.js";
 import type { Config, ContentHash, FileHash, Fingerprint } from "./types.js";
 
 /** Hashes string or binary data using the configured algorithm. */
@@ -107,16 +108,18 @@ export interface PartitionedGitIgnores {
  * a git-ignored directory. Git lists its content separately for `dir/*` patterns
  * and for directories with tracked files.
  *
+ * @param basePath - Directory that `files` and `gitIgnores` are relative to
  * @param filterIgnoredDirs - Returns the given directories that git ignores
  */
 export function partitionGitIgnores(
+  basePath: string,
   files: readonly string[] | undefined,
   gitIgnores: readonly string[],
   filterIgnoredDirs: (dirs: string[]) => string[],
 ): PartitionedGitIgnores {
   const literals = (files ?? [])
     .filter((pattern) => !isDynamicPattern(pattern))
-    .map((pattern) => ({ pattern, path: normalizeLiteralPath(pattern) }));
+    .map((pattern) => ({ pattern, path: normalizeLiteralPath(basePath, pattern) }));
 
   // Only directories with nested git ignores need the (slower) check of the directory itself
   const dirsWithIgnores = literals
@@ -143,9 +146,17 @@ export function partitionGitIgnores(
   };
 }
 
-function normalizeLiteralPath(path: string): string {
-  const normalized = nodePath.posix.normalize(path);
-  return normalized.endsWith("/") ? normalized.slice(0, -1) : normalized;
+/**
+ * Returns a literal path relative to `basePath`, whether it is written as relative, absolute
+ * or through `../`. Uses POSIX path functions, like `tinyglobby`, because on Windows
+ * backslashes in patterns are escapes rather than separators.
+ */
+function normalizeLiteralPath(basePath: string, path: string): string {
+  const base = escapePath(nodePath.resolve(basePath).split(nodePath.sep).join("/"));
+  const absolutePath = nodePath.isAbsolute(unescapePath(path))
+    ? path
+    : nodePath.posix.join(base, path);
+  return nodePath.posix.relative(base, absolutePath);
 }
 
 /** Whether `path` equals the ignored file, or is the ignored directory (`dir/`) or inside it. */

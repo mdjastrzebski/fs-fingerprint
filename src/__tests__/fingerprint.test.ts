@@ -528,6 +528,41 @@ describe("calculateFingerprint", () => {
     expect(fingerprintSync).toEqual(fingerprint);
   });
 
+  test("includes git-ignored files listed as absolute or `../` paths", async () => {
+    writePaths(["pkg/file-1.txt", "pkg/.env", "pkg/dist/x.js", "node_modules/pkg-a/index.js"]);
+    writeFile(".gitignore", "node_modules\n.env\npkg/dist/*");
+    execSync("git init", { cwd: basePath });
+
+    const packagePath = path.join(basePath, "pkg");
+    // Glob patterns use forward slashes, also on Windows
+    const root = basePath.split(path.sep).join("/");
+    const cases = [
+      { files: [`${root}/pkg/.env`], expectedPaths: [".env"] },
+      { files: ["../pkg/.env"], expectedPaths: [".env"] },
+      { files: ["./../pkg/dist/"], expectedPaths: ["dist/x.js"] },
+      { files: [`${root}/pkg/dist`], expectedPaths: ["dist/x.js"] },
+      { files: [`${root}/node_modules/pkg-a`], expectedPaths: ["../node_modules/pkg-a/index.js"] },
+    ];
+
+    for (const { files, expectedPaths } of cases) {
+      // A `../` entry makes git ignores cover the whole repo, including the absolute paths outside
+      const options: FingerprintOptions = { files: [...files, "../pkg/file-1.txt"] };
+
+      const fingerprint = await calculateFingerprint(packagePath, options);
+      expect(fingerprint.files.map((file) => file.path)).toEqual(
+        [...expectedPaths, "file-1.txt"].sort(),
+      );
+
+      const fingerprintSync = calculateFingerprintSync(packagePath, options);
+      expect(fingerprintSync).toEqual(fingerprint);
+    }
+
+    const rootFingerprint = await calculateFingerprint(basePath, {
+      files: [`${root}/node_modules/pkg-a`],
+    });
+    expect(rootFingerprint.files.map((file) => file.path)).toEqual(["node_modules/pkg-a/index.js"]);
+  });
+
   test("does not include git-ignored files matched only by glob patterns", async () => {
     writePaths(["src/file-1.txt", "node_modules/pkg-a/index.js"]);
     writeFile(".gitignore", "node_modules");

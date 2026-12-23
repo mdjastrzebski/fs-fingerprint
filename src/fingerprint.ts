@@ -112,8 +112,11 @@ function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputF
   const gitIgnores = options?.gitIgnore === false ? [] : getGitIgnoresSafe(basePath, files);
   const mainGlob = { files, ignores: [...gitIgnores, ...ignores] };
 
-  const { explicitFiles, remainingGitIgnores } = partitionGitIgnores(files, gitIgnores, (dirs) =>
-    filterGitIgnoredDirsSafe(basePath, dirs),
+  const { explicitFiles, remainingGitIgnores } = partitionGitIgnores(
+    basePath,
+    files,
+    gitIgnores,
+    (dirs) => filterGitIgnoredDirsSafe(basePath, dirs),
   );
   if (explicitFiles.length === 0) {
     return [mainGlob];
