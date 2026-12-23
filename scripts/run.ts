@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import gitDiff from "git-diff";
 
 import {
   calculateFingerprint,
@@ -111,10 +112,23 @@ function compareFingerprints(current: Fingerprint, baseline: Fingerprint, title:
 
   const currentString = formatFingerprint(current);
   const baselineString = formatFingerprint(baseline);
-  const diff = gitDiff(baselineString, currentString, { color: false, noHeaders: true });
+  const diff = diffStrings(baselineString, currentString);
   if (diff) {
     console.log("Diff:");
     console.log(diff);
+  }
+}
+
+function diffStrings(before: string, after: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "fingerprint-diff-"));
+  try {
+    writeFileSync(join(dir, "before"), before);
+    writeFileSync(join(dir, "after"), after);
+    const args = ["diff", "--no-index", "--no-color", "before", "after"];
+    const { stdout } = spawnSync("git", args, { cwd: dir, encoding: "utf-8" });
+    return stdout.slice(Math.max(stdout.indexOf("@@"), 0));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
