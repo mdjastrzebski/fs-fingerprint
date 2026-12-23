@@ -564,6 +564,34 @@ describe("calculateFingerprint", () => {
     expect(globFingerprint.files).toEqual([]);
   });
 
+  test.each([
+    { name: "a trailing slash", gitIgnore: "packages/*\n!packages/a/\nnode_modules" },
+    { name: "no trailing slash", gitIgnore: "packages/*\n!packages/a\nnode_modules" },
+  ])("keeps git ignores in a directory with an allowlist rule with $name", async (params) => {
+    writePaths(["packages/a/i.js", "packages/a/node_modules/x.js", "packages/b/z.js", "src/1.txt"]);
+    writeFile(".gitignore", params.gitIgnore);
+    execSync("git init", { cwd: basePath });
+
+    const cases = [
+      { dirPath: ".", files: ["packages/"], expectedPath: "packages/a/i.js" },
+      { dirPath: "src", files: ["../packages"], expectedPath: "../packages/a/i.js" },
+      { dirPath: "packages", files: undefined, expectedPath: "a/i.js" },
+    ];
+    for (const { dirPath, files, expectedPath } of cases) {
+      const cwd = path.join(basePath, dirPath);
+
+      const fingerprint = await calculateFingerprint(cwd, { files });
+      expect(fingerprint.files.map((file) => file.path)).toEqual([expectedPath]);
+
+      const fingerprintSync = calculateFingerprintSync(cwd, { files });
+      expect(fingerprintSync).toEqual(fingerprint);
+    }
+
+    // An ignored directory next to the re-included one is still included when listed
+    const ignoredFingerprint = await calculateFingerprint(basePath, { files: ["packages/b/"] });
+    expect(ignoredFingerprint.files.map((file) => file.path)).toEqual(["packages/b/z.js"]);
+  });
+
   test('includes git-ignored files listed explicitly outside of "basePath"', async () => {
     writePaths(["pkg/a/file-1.txt", "node_modules/pkg-a/index.js", "node_modules/pkg-b/index.js"]);
     writeFile(".gitignore", "node_modules");

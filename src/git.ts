@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import * as nodePath from "node:path";
 import { escapePath } from "tinyglobby";
 
@@ -65,7 +65,8 @@ export function getGitIgnoredPaths(
  * Returns the given directories that git ignore rules cover, including directories whose
  * whole content is matched (`dir/*`) and directories that contain tracked files. The
  * repository root is never ignored. A `.gitignore` inside the directory counts only if it
- * ignores everything (`*`), as in Python virtualenvs and tool caches.
+ * ignores everything (`*`), as in Python virtualenvs and tool caches. An allowlist, where a
+ * negated rule re-includes a subdirectory (`dir/*` with `!dir/sub/`), does not count.
  *
  * @param basePath - Directory to resolve paths against
  * @param dirs - Literal directory paths, with glob characters escaped
@@ -102,31 +103,57 @@ export function filterGitIgnoredDirs(basePath: string, dirs: readonly string[]):
       return [];
     }
 
+    // Direct subdirectories show which directories are allowlists. Deeper ones do not matter:
+    // git cannot re-include anything inside an ignored subdirectory. Without a trailing slash,
+    // because their own `.gitignore` files would match otherwise.
+    const parentsBySubdir = new Map<string, string>();
+    for (const gitPath of dirsByGitPath.keys()) {
+      for (const entry of readdirSync(nodePath.join(rootPath, gitPath), { withFileTypes: true })) {
+        if (entry.isDirectory()) {
+          parentsBySubdir.set(`${gitPath}${entry.name}`, gitPath);
+        }
+      }
+    }
+
     // `--no-index` applies the ignore rules even if the directory contains tracked files
     const output = runGit(
       ["check-ignore", "--no-index", "--verbose", "--stdin", "-z"],
       rootPath,
-      [...dirsByGitPath.keys()].join("\0"),
+      [...dirsByGitPath.keys(), ...parentsBySubdir.keys()].join("\0"),
     ).split("\0");
 
     // Each match is the source file, line number, pattern, and path of the rule
-    const ignoredDirs: string[] = [];
+    const ignoredGitPaths = new Set<string>();
+    const allowlistGitPaths = new Set<string>();
     for (let i = 0; i + 3 < output.length; i += 4) {
       const [source = "", , pattern = "", gitPath = ""] = output.slice(i, i + 4);
-      const dir = dirsByGitPath.get(gitPath);
-      // `--verbose` also reports negated patterns. A `.gitignore` inside the directory can
-      // match its empty child name, even if it does not ignore all of the content.
+      if (!isRepoGitignore(source)) {
+        continue;
+      }
+
+      // `--verbose` also reports negated patterns
+      const isNegated = pattern.startsWith("!");
+      const parentGitPath = parentsBySubdir.get(gitPath);
+      if (parentGitPath !== undefined) {
+        if (isNegated) {
+          allowlistGitPaths.add(parentGitPath);
+        }
+        continue;
+      }
+
+      // A `.gitignore` inside the directory can match its empty child name, even if it does
+      // not ignore all of the content
       if (
-        dir !== undefined &&
-        !pattern.startsWith("!") &&
-        isRepoGitignore(source) &&
+        !isNegated &&
         (!source.startsWith(gitPath) || ignoresEverything(nodePath.join(rootPath, source)))
       ) {
-        ignoredDirs.push(dir);
+        ignoredGitPaths.add(gitPath);
       }
     }
 
-    return ignoredDirs;
+    return [...dirsByGitPath]
+      .filter(([gitPath]) => ignoredGitPaths.has(gitPath) && !allowlistGitPaths.has(gitPath))
+      .map(([, dir]) => dir);
   } catch (error) {
     // Exit code 1 means that no pattern matches
     if ((error as { status?: number | null } | undefined)?.status === 1) {

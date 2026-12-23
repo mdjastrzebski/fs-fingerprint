@@ -246,6 +246,29 @@ describe("filterGitIgnoredDirs", () => {
     expect(filterGitIgnoredDirs(basePath, dirs)).toEqual(Object.keys(ignored));
   });
 
+  test("skips directories where a negated rule re-includes a subdirectory", () => {
+    writePaths([
+      "allow/a/1.txt",
+      "allow/b/2.txt",
+      "own/a/3.txt",
+      "file/.gitkeep",
+      "file/sub/4.txt",
+    ]);
+    writePaths(["whole/sub/5.txt"]);
+    writeFile(
+      ".gitignore",
+      "allow/*\n!allow/a/\nown/*\nfile/*\n!file/.gitkeep\nwhole/\n!whole/sub/",
+    );
+    // The rules of a subdirectory do not matter for the subdirectory itself
+    writeFile("allow/a/.gitignore", "*");
+    writeFile("file/sub/.gitignore", "!*");
+    writeFile("own/.gitignore", "!a/");
+    execSync("git init", { cwd: basePath });
+
+    const dirs = ["allow", "own", "file", "whole"];
+    expect(filterGitIgnoredDirs(basePath, dirs)).toEqual(["file", "whole"]);
+  });
+
   test("follows `../` through the parents of a symlinked directory as written", () => {
     writePaths(["repo/a/b/pkg/1.txt", "repo/c/2.txt", "repo/a/b/c/3.txt"]);
     writeFile("repo/.gitignore", "/c/");
