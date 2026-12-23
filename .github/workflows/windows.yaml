@@ -38,9 +38,9 @@ jobs:
           bun run build
 
       - name: Test on Node
-        run: bun run test
+        run: node --run test
 
       - name: Test on Bun
         # Also run when the tests fail on Node
         if: ${{ !cancelled() }}
-        run: bun run test:bun
+        run: bun test

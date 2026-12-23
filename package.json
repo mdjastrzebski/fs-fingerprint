@@ -33,7 +33,6 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "test": "vitest run",
-    "test:bun": "bun --bun vitest run",
     "format:check": "oxfmt --check .",
     "format": "oxfmt .",
     "validate": "bun run typecheck && bun run lint && bun run test && bun run format:check",

@@ -40,7 +40,7 @@ jobs:
         run: bun run format:check
 
       - name: Test
-        run: bun run test --coverage
+        run: node --run test -- --coverage
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v5
@@ -59,10 +59,10 @@ jobs:
           # The minimum version in `engines.node`
           - name: node 22.12
             node-version: 22.12.0
-            script: test
+            command: node --run test
           - name: bun
             node-version: 24
-            script: test:bun
+            command: bun test
     steps:
       - uses: actions/checkout@v4
 
@@ -78,4 +78,4 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Test
-        run: bun run ${{ matrix.script }}
+        run: ${{ matrix.command }}
