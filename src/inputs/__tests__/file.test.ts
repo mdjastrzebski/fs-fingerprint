@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { createRootDir } from "../../../test-utils/fs.js";
 import { NULL_HASH } from "../../constants.js";
@@ -33,7 +33,7 @@ describe("calculateFileHash", () => {
   test("rejects trailing slash", async () => {
     writeFile("file-1.txt", "Hello, world!");
 
-    expect(() => calculateFileHash("file-1.txt/", baseConfig)).toThrow();
+    await expect(calculateFileHash("file-1.txt/", baseConfig)).rejects.toThrow();
     expect(() => calculateFileHashSync("file-1.txt/", baseConfig)).toThrow();
   });
 

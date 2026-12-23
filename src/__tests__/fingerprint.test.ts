@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { findData, findFile } from "../../test-utils/assert.js";
 import { formatFingerprint } from "../../test-utils/format.js";
@@ -82,7 +82,7 @@ describe("basePath validation", () => {
 
   // EACCES cannot be triggered via chmod on Windows (only toggles read-only) or as root (bypasses checks)
   const canRevokeAccess = process.platform !== "win32" && process.getuid?.() !== 0;
-  test.if(canRevokeAccess)("throws on inaccessible basePath", async () => {
+  test.runIf(canRevokeAccess)("throws on inaccessible basePath", async () => {
     writePaths(["locked/inner/file.txt"]);
     const lockedPath = path.join(basePath, "locked");
     const innerPath = path.join(lockedPath, "inner");

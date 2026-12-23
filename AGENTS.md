@@ -5,10 +5,10 @@ This file provides guidance to AI Agents when working with code in this reposito
 ## Commands
 
 ```bash
-bun test                    # Run tests (watch mode)
-bun test --no-watch         # Run tests once
-bun test --coverage         # Run tests with coverage
-bun test src/__tests__/fingerprint.test.ts  # Run a single test file
+bun run test                # Run tests once on Node.js
+bun run test:bun            # Run tests once on the Bun runtime
+bun run test --coverage     # Run tests with coverage
+bun run test src/__tests__/fingerprint.test.ts  # Run a single test file
 bun run build               # Build (clean + tsdown)
 bun run typecheck            # TypeScript type checking
 bun run lint                 # oxlint
@@ -20,7 +20,7 @@ bun run bench                # Run benchmarks
 
 ## Architecture
 
-**fs-fingerprint** is an ESM-only TypeScript library that generates deterministic fingerprint hashes from filesystem state and arbitrary content inputs. It uses Bun as its runtime/test runner and tsdown for bundling.
+**fs-fingerprint** is an ESM-only TypeScript library that generates deterministic fingerprint hashes from filesystem state and arbitrary content inputs. It uses Bun as its package manager and script runner, Vitest for tests, and tsdown for bundling.
 
 ### Core Flow
 
@@ -53,7 +53,7 @@ bun run bench                # Run benchmarks
 
 ## Testing
 
-Tests use Bun's built-in test runner. Test files live in `__tests__/` directories colocated with source. The test root is `src/` (configured in `bunfig.toml`). Tests create temporary directories for filesystem assertions — see `test-utils/fs.ts` for helpers.
+Tests use Vitest. CI runs them on Node.js (the minimum supported version and 24) and on Bun, so use `bun run test`, not `bun test`, which starts Bun's own test runner. Test files live in `__tests__/` directories colocated with source. Vitest is configured in `vitest.config.ts`. Tests create temporary directories for filesystem assertions — see `test-utils/fs.ts` for helpers.
 
 ## Linting
 
