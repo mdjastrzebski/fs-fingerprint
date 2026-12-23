@@ -66,7 +66,7 @@ interface Fingerprint {
 }
 ```
 
-By default, git-ignored paths are excluded. Git errors are silently ignored (missing `git` binary, not a git repo, etc.), so outside a git repo all matched files are hashed. Literal paths in `files` (no glob characters) are included even when git ignores them. Set `gitIgnore: false` to hash all git-ignored paths.
+By default, git-ignored paths are excluded. If `git` is not installed or `basePath` is not in a git repository, all matched files are hashed. Other git errors, such as "detected dubious ownership", are thrown. Literal paths in `files` (no glob characters) are included even when git ignores them. Set `gitIgnore: false` to hash all git-ignored paths.
 
 See the [API reference](./docs/API.md) for the full API, including low-level helpers.
 

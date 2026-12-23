@@ -28,8 +28,9 @@ export interface FingerprintOptions {
   /**
    * Whether to ignore files ignored by Git (default: true).
    *
-   * When enabled, git errors (e.g. not a git repo, git not installed)
-   * are silently caught and the fingerprint proceeds without git ignores.
+   * When enabled, the fingerprint proceeds without git ignores if git is not installed
+   * or `basePath` is not in a git repository. Other git errors (e.g. dubious ownership)
+   * are thrown.
    * Literal (non-glob) paths in `files`, e.g. `node_modules/some-pkg/`, are included
    * even when git ignores them. Set to `false` to hash all git-ignored files too.
    */

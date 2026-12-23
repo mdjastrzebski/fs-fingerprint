@@ -841,8 +841,10 @@ describe("calculateFingerprint", () => {
       expect(fingerprintSync).toEqual(fingerprint);
     }
 
+    // Git fails on the invalid `.git` file of "other"
     const parentFingerprint = await calculateFingerprint(path.join(basePath, "other"), {
       files: [".."],
+      gitIgnore: false,
     });
     expect(parentFingerprint.files.map((file) => file.path)).toEqual([
       "../apps/pkg/file.txt",
@@ -1131,7 +1133,7 @@ describe("calculateFingerprint", () => {
     expect(fingerprintSync).toEqual(fingerprint);
   });
 
-  test("does not throw on git error", async () => {
+  test("does not throw outside of a git repository", async () => {
     writePaths(PATHS_MD);
     writeFile(".gitignore", "*.md");
 
@@ -1161,4 +1163,102 @@ describe("calculateFingerprint", () => {
 
     expect(() => getGitIgnoredPaths(basePath)).toThrowError(/Failed to get git ignored files./);
   });
+
+  test.each([
+    {
+      name: "git reports dubious ownership",
+      setup: () => execSync("git init", { cwd: basePath }),
+      env: {
+        GIT_TEST_ASSUME_DIFFERENT_OWNER: "1",
+        // Without `safe.directory` entries from the machine
+        GIT_CONFIG_GLOBAL: path.join(basePath, "no-config"),
+        GIT_CONFIG_NOSYSTEM: "1",
+      },
+      message: "detected dubious ownership",
+    },
+    {
+      name: "`.git` points to a missing repository",
+      setup: () => writeFile(".git", "gitdir: missing"),
+      env: {},
+      message: "not a git repository:",
+    },
+  ])("throws when $name", async (params) => {
+    writePaths(["a.txt", "a.log"]);
+    writeFile(".gitignore", "*.log");
+    params.setup();
+
+    await withEnv(params.env, async () => {
+      const expectedError = expect.objectContaining({
+        message: expect.stringMatching(new RegExp(`gitIgnore: false[^]*${params.message}`)),
+        cause: expect.objectContaining({ status: 128 }),
+      });
+      await expect(calculateFingerprint(basePath)).rejects.toThrow("gitIgnore: false");
+      expect(() => calculateFingerprintSync(basePath)).toThrow(params.message);
+      expect(captureError(() => calculateFingerprintSync(basePath))).toEqual(expectedError);
+
+      const fingerprint = await calculateFingerprint(basePath, { gitIgnore: false });
+      expect(findFile(fingerprint, "a.log")).toBeTruthy();
+    });
+  });
+
+  test.each([
+    { name: "git is not installed", init: "git init", dirPath: ".", env: { PATH: basePath } },
+    { name: "`basePath` is inside `.git`", init: "git init", dirPath: ".git", env: {} },
+    { name: "`basePath` is a bare repository", init: "git init --bare", dirPath: ".", env: {} },
+    {
+      name: "there is no repository and git messages are localized",
+      init: undefined,
+      dirPath: ".",
+      env: { LANG: "de_DE.UTF-8", LC_ALL: "de_DE.UTF-8" },
+    },
+  ])("does not apply git ignores when $name", async (params) => {
+    writeFile(".gitignore", "*.log");
+    if (params.init) {
+      execSync(params.init, { cwd: basePath });
+    }
+    writeFile(`${params.dirPath}/a.log`);
+
+    await withEnv(params.env, async () => {
+      const dirPath = path.join(basePath, params.dirPath);
+      const fingerprint = await calculateFingerprint(dirPath);
+      expect(findFile(fingerprint, "a.log")).toBeTruthy();
+      expect(calculateFingerprintSync(dirPath)).toEqual(fingerprint);
+    });
+  });
+
+  test("checks ignored directories when git pathspec variables are set", async () => {
+    writePaths(["a.txt", "dist/b.txt"]);
+    writeFile(".gitignore", "dist/");
+    execSync("git init", { cwd: basePath });
+
+    await withEnv({ GIT_LITERAL_PATHSPECS: "1" }, async () => {
+      const fingerprint = await calculateFingerprint(path.join(basePath, "dist"));
+      expect(fingerprint.files.map((file) => file.path)).toEqual(["b.txt"]);
+    });
+  });
 });
+
+async function withEnv(env: NodeJS.ProcessEnv, callback: () => Promise<void>) {
+  const originalEnv = Object.keys(env).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, env);
+  try {
+    await callback();
+  } finally {
+    for (const [name, value] of originalEnv) {
+      if (value === undefined) {
+        Reflect.deleteProperty(process.env, name);
+      } else {
+        process.env[name] = value;
+      }
+    }
+  }
+}
+
+function captureError(callback: () => void): unknown {
+  try {
+    callback();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}

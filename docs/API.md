@@ -29,6 +29,8 @@ Dotfiles and dot-directories (e.g. `.env`, `.github/`) are matched like any othe
 
 Throws if `basePath` is not a non-empty string (`TypeError`), does not exist, is not a directory, or cannot be accessed. The underlying filesystem error, when present, is attached as `cause`.
 
+With `gitIgnore` enabled, git ignores are skipped without an error only if `git` is not installed, or `basePath` is not in a git work tree (also inside a `.git` directory or a bare repository). Any other git failure, such as "detected dubious ownership" or a broken repository, throws an error with the git message and the original error as `cause`. Set `gitIgnore: false` to turn git support off.
+
 ```ts
 const fp = await calculateFingerprint("./my-project", {
   files: ["src/**/*.ts"],

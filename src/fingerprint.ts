@@ -1,5 +1,6 @@
-import { type Stats, statSync } from "node:fs";
+import { existsSync, type Stats, statSync } from "node:fs";
 import { stat } from "node:fs/promises";
+import * as nodePath from "node:path";
 
 import { filterGitIgnoredDirs, getGitIgnoredPaths } from "./git.js";
 import { calculateContentHash } from "./inputs/content.js";
@@ -113,14 +114,14 @@ function assertBasePathDirectory(basePath: string, stats: Stats): void {
  */
 function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputFilesOptions[] {
   const { files, ignores = [] } = options ?? {};
-  const gitIgnores = options?.gitIgnore === false ? [] : getGitIgnoresSafe(basePath, files);
+  const gitIgnores = options?.gitIgnore === false ? [] : getGitIgnores(basePath, files);
   const mainGlob = { files, ignores: [...gitIgnores, ...ignores] };
 
   const { explicitFiles, remainingGitIgnores } = partitionGitIgnores(
     basePath,
     files,
     gitIgnores,
-    (dirs) => filterGitIgnoredDirsSafe(basePath, dirs),
+    (dirs) => filterIgnoredDirs(basePath, dirs),
   );
   const globs: GetInputFilesOptions[] = [mainGlob];
   if (explicitFiles.length > 0) {
@@ -130,7 +131,7 @@ function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputF
     });
   }
 
-  if (gitIgnores.length === 0 || filterGitIgnoredDirsSafe(basePath, ["."]).length === 0) {
+  if (gitIgnores.length === 0 || filterIgnoredDirs(basePath, ["."]).length === 0) {
     return globs;
   }
 
@@ -141,22 +142,63 @@ function resolveGlobs(basePath: string, options?: FingerprintOptions): GetInputF
   return files?.some(isOutside) ? [...globs, insideGlob] : [insideGlob];
 }
 
-function getGitIgnoresSafe(basePath: string, files?: readonly string[]): string[] {
+function getGitIgnores(basePath: string, files?: readonly string[]): string[] {
   const hasOutsidePaths =
     files?.some((pattern) => getParentPrefix(basePath, pattern) !== "") ?? false;
   try {
     return getGitIgnoredPaths(basePath, { entireRepo: hasOutsidePaths });
-  } catch {
-    // Silently fall back to no git ignores (e.g. not a git repo, git not installed)
-    return [];
+  } catch (error) {
+    // `git ls-files` fails deep inside an ignored directory, where git ignores do not apply
+    if (isWithoutGit(basePath, error) || (!hasOutsidePaths && isBasePathIgnored(basePath))) {
+      return [];
+    }
+    throw gitIgnoreError(error);
   }
 }
 
-function filterGitIgnoredDirsSafe(basePath: string, dirs: readonly string[]): string[] {
+function filterIgnoredDirs(basePath: string, dirs: readonly string[]): string[] {
   try {
     return filterGitIgnoredDirs(basePath, dirs);
-  } catch {
-    // Silently keep the git ignores, same as for other git errors
-    return [];
+  } catch (error) {
+    // Git cannot check paths beyond a symlink, so their git ignores stay
+    if (getGitError(error).message.includes("is beyond a symbolic link")) {
+      return [];
+    }
+    throw gitIgnoreError(error);
   }
+}
+
+function isBasePathIgnored(basePath: string): boolean {
+  try {
+    return filterGitIgnoredDirs(basePath, ["."]).length > 0;
+  } catch {
+    // The caller reports the error that led here
+    return false;
+  }
+}
+
+/** Whether git is not installed, or there is no git work tree to read ignore rules from. */
+function isWithoutGit(basePath: string, error: unknown): boolean {
+  const { code, message } = getGitError(error);
+  // A missing working directory is reported as `ENOENT` too
+  if (code === "ENOENT") {
+    return existsSync(nodePath.resolve(basePath));
+  }
+
+  // "(or any ...)" tells apart a missing repository from a broken link to one.
+  // Bare repositories and `.git` directories have no work tree.
+  return /not a git repository \(or any|must be run in a work tree/.test(message);
+}
+
+/** Returns the error of the git command, which the errors from `git.ts` wrap. */
+function getGitError(error: unknown): NodeJS.ErrnoException {
+  return ((error as Error).cause ?? error) as NodeJS.ErrnoException;
+}
+
+function gitIgnoreError(error: unknown): Error {
+  const gitError = getGitError(error);
+  return new Error(
+    `Failed to apply git ignores. Set \`gitIgnore: false\` to turn git support off.\n\n${gitError.message}`,
+    { cause: gitError },
+  );
 }

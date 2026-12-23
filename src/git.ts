@@ -189,14 +189,20 @@ function ignoresEverything(gitignorePath: string): boolean {
 /**
  * Runs git for the repository that contains `cwd`. Git hooks set variables such as `GIT_DIR`,
  * which would make git treat `cwd` as the repository root and miss parent `.gitignore` files.
+ * Error messages are in English, so that callers can tell failures apart.
  */
 function runGit(args: readonly string[], cwd: string, input?: string): string {
-  const env = { ...process.env };
+  const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: "C" };
   delete env.GIT_DIR;
   delete env.GIT_WORK_TREE;
   delete env.GIT_COMMON_DIR;
   delete env.GIT_INDEX_FILE;
   delete env.GIT_PREFIX;
+  // These make `git check-ignore` fail
+  delete env.GIT_LITERAL_PATHSPECS;
+  delete env.GIT_GLOB_PATHSPECS;
+  delete env.GIT_NOGLOB_PATHSPECS;
+  delete env.GIT_ICASE_PATHSPECS;
 
   return execFileSync("git", args, {
     cwd,
